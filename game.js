@@ -372,6 +372,14 @@
     '.gr-equipbottom{flex:1;display:flex;gap:12px;min-height:0;margin-top:8px}',
     '.gr-equipbottom .gr-chardesc{flex:0 0 42%;overflow-y:auto}',
     '.gr-nameitem .nic{display:inline-block;width:30px;text-align:center;vertical-align:middle;margin-right:4px}',
+    '#gr-gacha-stage{position:relative;flex:1;min-height:300px;overflow:hidden;touch-action:pan-y}',
+    '.gr-gacha-banner{position:absolute;top:50%;left:50%;width:min(72vw,300px);aspect-ratio:300/392;transform:translate(-50%,-50%) scale(.82);opacity:.45;transition:all .45s cubic-bezier(.2,.9,.3,1);pointer-events:none}',
+    '.gr-gacha-banner[data-gbanner="weapon"]{transform:translate(calc(-50% - 62vw),-50%) scale(.82)}',
+    '.gr-gacha-banner[data-gbanner="passive"]{transform:translate(calc(-50% + 62vw),-50%) scale(.82)}',
+    '.gr-gacha-banner.active{transform:translate(-50%,-50%) scale(1);opacity:1}',
+    '.gr-gacha-frame{position:absolute;inset:0;border-radius:26px;background:radial-gradient(ellipse at 50% 42%,rgba(190,220,255,.95) 0%,rgba(110,160,255,.85) 45%,rgba(70,90,230,.9) 100%);border:3px solid rgba(230,245,255,.95);box-shadow:0 0 46px rgba(150,195,255,.85),inset 0 0 44px rgba(255,255,255,.5)}',
+    '#gr-gacha-list{position:fixed;inset:0;z-index:66;display:none;background:rgba(8,10,30,.66)}',
+    '#gr-gacha-list.on{display:block}',
     '#gr-claim{position:fixed;inset:0;z-index:65;display:none;background:rgba(8,10,30,.62)}',
     '#gr-claim.on{display:block}',
     '#gr-gacha-fx{position:fixed;inset:0;z-index:70;display:none;background:radial-gradient(ellipse at 50% 65%,#2c3a7d 0%,#141b3d 55%,#0a0e26 100%)}',
@@ -488,6 +496,7 @@
           '<div id="gr-claim-msg" style="font-weight:900;font-size:19px;line-height:1.6;margin:10px 0 16px"></div>' +
           '<button class="gr-btn" id="gr-claim-btn"></button>' +
         '</div></div>' +
+        '<div id="gr-gacha-list"></div>' +
         '<div id="gr-gacha-fx"><canvas id="gr-gacha-canvas"></canvas>' +
           '<div class="gr-gacha-card" id="gr-gacha-card"></div>' +
           '<div class="gr-gacha-btns" id="gr-gacha-btns">' +
@@ -939,65 +948,144 @@
   }
 
   // ---------- ガチャ ----------
-  function renderGacha(resultHtml) {
+  var gachaKind = 'weapon';
+  function gachaBannerHtml(kind, active) {
+    var isW = kind === 'weapon';
+    var img = (window.__GR_IMG__ || {})[isW ? 'gacha_weapon_banner' : 'gacha_passive_banner'] || '';
+    return '<div class="gr-gacha-banner' + (active ? ' active' : '') + '" data-gbanner="' + kind + '">' +
+      '<div class="gr-gacha-frame" style="overflow:hidden">' +
+        '<img src="' + img + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">' +
+        '<div style="position:absolute;left:0;right:0;bottom:0;padding:26px 0 8px;background:linear-gradient(180deg,rgba(10,14,50,0),rgba(10,14,50,.78));text-align:center">' +
+          '<div style="font-weight:900;font-size:24px;color:#fff;text-shadow:0 2px 10px rgba(60,40,160,.9)">' + (isW ? '武器ガチャ' : 'パッシブガチャ') + '</div>' +
+          '<div style="font-size:12px;opacity:.92">タップで当選アイテム一覧</div>' +
+        '</div>' +
+      '</div></div>';
+  }
+  function renderGacha() {
+    stopPreview();
+    var isW = gachaKind === 'weapon';
     screens.gacha.innerHTML =
-      '<div class="gr-pad" style="overflow:hidden">' +
+      '<div class="gr-pad" style="overflow:hidden;background:radial-gradient(ellipse at 50% 78%,#5f8dff 0%,#2c3a7d 52%,#141b3d 100%);margin:-14px -14px 0;padding-left:14px;padding-right:14px">' +
         '<div style="font-size:20px;font-weight:900;text-align:center">🎰 ガチャ</div>' +
         statLineHtml() +
-        '<div class="gr-mainrow">' +
-          charPanelHtml(resultHtml || '<div style="font-size:13px;opacity:.9;line-height:1.6">星粒1つで引けるよ。<br>ダブったら、その装備やパッシブが強化される。</div>', 'gacha') +
-          '<div class="gr-sidecol">' +
-            '<button class="gr-btn" id="gr-gacha-weapon" style="margin-bottom:12px"' + (save.gems < 1 ? ' disabled' : '') + '>武器ガチャ<br><small>星粒 ×1</small></button>' +
-            '<button class="gr-btn" id="gr-gacha-passive"' + (save.gems < 1 ? ' disabled' : '') + '>パッシブガチャ<br><small>星粒 ×1</small></button>' +
-            (save.gems < 1 ? '<div style="font-size:12px;opacity:.85;margin-top:10px">星粒はジャンボグライムを倒すと手に入るよ。</div>' : '') +
-          '</div>' +
+        '<div style="display:flex;justify-content:center;gap:26px;font-weight:900;font-size:17px;margin:4px 0 2px">' +
+          '<span data-gtab="weapon" style="cursor:pointer;' + (isW ? 'color:#ffd94d;text-shadow:0 0 12px rgba(255,217,77,.8)' : 'opacity:.55') + '">武器</span>' +
+          '<span data-gtab="passive" style="cursor:pointer;' + (!isW ? 'color:#ffd94d;text-shadow:0 0 12px rgba(255,217,77,.8)' : 'opacity:.55') + '">パッシブ</span>' +
         '</div>' +
+        '<div id="gr-gacha-stage">' +
+          gachaBannerHtml('weapon', isW) + gachaBannerHtml('passive', !isW) +
+        '</div>' +
+        '<div style="text-align:center;font-size:12px;opacity:.85;margin:2px 0 8px">← スライドで切り替え →　ダブったら強化されるよ</div>' +
+        '<div style="display:flex;gap:12px">' +
+          '<button class="gr-btn sub" id="gr-gacha-1" style="flex:1;border-radius:999px;padding:14px 6px"' + (save.gems < 1 ? ' disabled' : '') + '>1回まわす<br><small>' + currencyTag('hoshi', 18) + ' ×1</small></button>' +
+          '<button class="gr-btn" id="gr-gacha-10" style="flex:1;border-radius:999px;padding:14px 6px"' + (save.gems < 10 ? ' disabled' : '') + '>10回まわす<br><small>' + currencyTag('hoshi', 18) + ' ×10</small></button>' +
+        '</div>' +
+        (save.gems < 1 ? '<div style="font-size:12px;opacity:.85;text-align:center;margin-top:8px">星粒はジャンボグライムを倒すと手に入るよ。</div>' : '') +
       '</div>' + navHtml('gacha');
     bindNav(screens.gacha);
-    document.getElementById('gr-gacha-weapon').onclick = function () { doGacha('weapon'); };
-    document.getElementById('gr-gacha-passive').onclick = function () { doGacha('passive'); };
+    screens.gacha.querySelectorAll('[data-gtab]').forEach(function (el) {
+      el.onclick = function () { gachaKind = el.getAttribute('data-gtab'); SFX.swap(); renderGacha(); };
+    });
+    document.getElementById('gr-gacha-1').onclick = function () { doGacha(gachaKind, 1); };
+    document.getElementById('gr-gacha-10').onclick = function () { doGacha(gachaKind, 10); };
+    // 左右スライドで切り替え、真ん中タップで一覧
+    var stage = document.getElementById('gr-gacha-stage');
+    var startX = null, moved = false;
+    stage.addEventListener('pointerdown', function (e) { startX = e.clientX; moved = false; });
+    stage.addEventListener('pointermove', function (e) {
+      if (startX === null) return;
+      if (Math.abs(e.clientX - startX) > 24) moved = true;
+    });
+    stage.addEventListener('pointerup', function (e) {
+      if (startX === null) return;
+      var dx = e.clientX - startX;
+      startX = null;
+      if (Math.abs(dx) > 42) {
+        gachaKind = dx < 0 ? 'passive' : 'weapon';
+        SFX.swap(); renderGacha();
+      } else if (!moved) {
+        openGachaList(gachaKind);
+      }
+    });
     show('gacha');
-    startPreview(save.equip.weapon, true, 'gacha');
   }
-  function doGacha(kind) {
-    if (save.gems < 1) return;
-    save.gems -= 1;
+  function openGachaList(kind) {
     var pool = kind === 'weapon' ? WEAPONS : PASSIVES;
-    var item = pool[Math.floor(Math.random() * pool.length)];
-    var ownedList = save.owned[kind];
-    var isNew = ownedList.indexOf(item.id) < 0;
-    var lvMap = kind === 'weapon' ? save.weaponLv : save.passiveLv;
-    var msg;
-    if (isNew) {
-      ownedList.push(item.id);
-      msg = '<div style="font-weight:900;color:#ffd94d">NEW!</div>' +
-        '<div style="font-weight:900">' + esc(item.name) + '</div>' +
-        '<div style="font-size:13px;opacity:.9">' + esc(item.desc) + '</div>';
-    } else {
-      lvMap[item.id] = weaponLvOf(lvMap, item.id) + 1;
-      msg = '<div style="font-weight:900">' + esc(item.name) + '</div>' +
-        '<div style="font-size:13px;opacity:.9">ダブったので強化された！<br>Lv.' + lvMap[item.id] + ' になったよ。</div>';
-    }
-    localSave(); cloudSave();
-    playGachaFx(kind, item, isNew, weaponLvOf(lvMap, item.id));
+    var box = document.getElementById('gr-gacha-list');
+    box.innerHTML =
+      '<div class="gr-gacha-card show" style="top:47%;width:min(88vw,360px);max-height:82vh;overflow-y:auto">' +
+        '<div style="font-weight:900;font-size:18px;margin-bottom:4px">' + (kind === 'weapon' ? '武器ガチャ' : 'パッシブガチャ') + ' 当選アイテム</div>' +
+        '<div style="font-size:12px;opacity:.85;margin-bottom:12px">全' + pool.length + '種・等確率。アイコンをタップで詳細</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(' + (kind === 'weapon' ? 3 : 3) + ',1fr);gap:10px">' +
+          pool.map(function (item) {
+            var owned = save.owned[kind].indexOf(item.id) >= 0;
+            return '<button data-gitem="' + item.id + '" style="background:rgba(255,255,255,.1);border:2px solid ' + (owned ? 'rgba(255,217,77,.85)' : 'rgba(255,255,255,.28)') + ';border-radius:16px;padding:10px 4px 7px;color:#fff;cursor:pointer">' +
+              (kind === 'weapon' ? weaponImgTag(item, 46) : '<span style="font-size:36px">' + item.icon + '</span>') +
+              '<div style="font-size:11px;font-weight:800;line-height:1.35;margin-top:4px">' + esc(item.name) + '</div>' +
+              '<div style="font-size:10px;opacity:.8">' + (owned ? '所持中' : '未所持') + '</div></button>';
+          }).join('') +
+        '</div>' +
+        '<div id="gr-gacha-detail" style="text-align:left;font-size:13px;line-height:1.65;margin-top:14px;min-height:64px;opacity:.95">アイコンをタップすると詳細が出るよ。</div>' +
+        '<button class="gr-btn sub" id="gr-gacha-list-close" style="margin-top:10px">閉じる</button>' +
+      '</div>';
+    box.classList.add('on');
+    box.querySelectorAll('[data-gitem]').forEach(function (b) {
+      b.onclick = function () {
+        var item = findById(pool, b.getAttribute('data-gitem'));
+        var lv = weaponLvOf(kind === 'weapon' ? save.weaponLv : save.passiveLv, item.id);
+        document.getElementById('gr-gacha-detail').innerHTML =
+          '<b style="font-size:15px">' + esc(item.name) + (lv > 1 ? ' Lv.' + lv : '') + '</b><br>' + esc(item.desc) +
+          (kind === 'weapon' ? '<br>攻撃間隔 ' + item.interval + '秒／威力 ' + item.dmg +
+            '<br>スキル「' + esc(item.skill) + '」' + esc(item.skillDesc) + '（リキャスト' + item.recast + '秒）' : '');
+        SFX.swap();
+      };
+    });
+    document.getElementById('gr-gacha-list-close').onclick = function () { box.classList.remove('on'); };
+    box.onclick = function (e) { if (e.target === box) box.classList.remove('on'); };
   }
-  // ガチャ演出：暗い星空に光るカード→砕けて飛び散る→光の放射→結果カード
+  function doGacha(kind, count) {
+    count = count || 1;
+    if (save.gems < count) return;
+    save.gems -= count;
+    var pool = kind === 'weapon' ? WEAPONS : PASSIVES;
+    var results = [];
+    for (var n = 0; n < count; n++) {
+      var item = pool[Math.floor(Math.random() * pool.length)];
+      var ownedList = save.owned[kind];
+      var isNew = ownedList.indexOf(item.id) < 0;
+      var lvMap = kind === 'weapon' ? save.weaponLv : save.passiveLv;
+      if (isNew) ownedList.push(item.id);
+      else lvMap[item.id] = weaponLvOf(lvMap, item.id) + 1;
+      results.push({ item: item, isNew: isNew, lv: weaponLvOf(lvMap, item.id) });
+    }
+    localSave(); cloudSave(); // ガチャ時はクラウド保存
+    playGachaFx(kind, results, 0);
+  }
+  // ガチャ演出：暗い星空に光るカード→砕けて飛び散る→光の放射→結果カード。
+  // 10回は1回ずつ出してタップで次へ、最後に全てを一覧アイコンで表示。
   var gachaFx = null;
-  function playGachaFx(kind, item, isNew, lv) {
+  function playGachaFx(kind, results, idx) {
     var fx = document.getElementById('gr-gacha-fx');
     var canvas = document.getElementById('gr-gacha-canvas');
     var card = document.getElementById('gr-gacha-card');
     var btns = document.getElementById('gr-gacha-btns');
     canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+    var res = results[idx];
+    var item = res.item;
     card.className = 'gr-gacha-card';
+    card.style.width = '';
     btns.className = 'gr-gacha-btns';
     card.innerHTML =
-      (isNew ? '<div style="font-weight:900;color:#ffd94d;font-size:20px;text-shadow:0 0 12px rgba(255,217,77,.8)">NEW!</div>'
+      (results.length > 1 ? '<div style="font-size:12px;opacity:.85;font-weight:800">' + (idx + 1) + ' / ' + results.length + '</div>' : '') +
+      (res.isNew ? '<div style="font-weight:900;color:#ffd94d;font-size:20px;text-shadow:0 0 12px rgba(255,217,77,.8)">NEW!</div>'
              : '<div style="font-weight:900;color:#bfe9ff">ダブり！強化された</div>') +
       '<div style="margin:12px 0 6px">' + (kind === 'weapon' ? weaponImgTag(item, 96) : '<span style="font-size:72px">' + item.icon + '</span>') + '</div>' +
-      '<div style="font-weight:900;font-size:21px">' + esc(item.name) + (lv > 1 ? ' Lv.' + lv : '') + '</div>' +
-      '<div style="font-size:13px;opacity:.92;line-height:1.6;margin-top:6px">' + esc(item.desc) + '</div>';
-    document.getElementById('gr-gacha-again').disabled = save.gems < 1;
+      '<div style="font-weight:900;font-size:21px">' + esc(item.name) + (res.lv > 1 ? ' Lv.' + res.lv : '') + '</div>' +
+      '<div style="font-size:13px;opacity:.92;line-height:1.6;margin-top:6px">' + esc(item.desc) + '</div>' +
+      (results.length > 1 && idx < results.length - 1 ? '<div style="font-size:12px;opacity:.8;margin-top:12px">タップで次へ</div>' : '');
+    var againBtn = document.getElementById('gr-gacha-again');
+    againBtn.innerHTML = results.length > 1 ? 'もう10回まわす<br><small>星粒 ×10</small>' : 'もう1回まわす<br><small>星粒 ×1</small>';
+    againBtn.disabled = save.gems < results.length;
     fx.classList.add('on');
     stopPreview();
     var stars = [];
@@ -1007,19 +1095,45 @@
       var a = Math.random() * 6.28, sp = 130 + Math.random() * 340;
       frags.push({ x: 0, y: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 9, s: 12 + Math.random() * 30, hue: 225 + Math.random() * 45 });
     }
-    gachaFx = { t0: performance.now(), stars: stars, frags: frags, shown: false, burstPlayed: false, kind: kind };
+    gachaFx = { t0: performance.now(), stars: stars, frags: frags, shown: false, burstPlayed: false, kind: kind, results: results, idx: idx, grid: false };
     SFX.swap();
     requestAnimationFrame(gachaFxLoop);
     fx.onclick = function (e) {
-      if (e.target.closest('button')) return;
-      if (gachaFx && !gachaFx.shown) gachaFx.t0 = performance.now() - 2100; // タップで結果へスキップ
+      if (e.target.closest('button') || !gachaFx) return;
+      if (!gachaFx.shown) { gachaFx.t0 = performance.now() - 2100; return; } // 演出中タップで結果へ
+      if (gachaFx.grid) return;
+      if (gachaFx.idx < gachaFx.results.length - 1) {
+        playGachaFx(gachaFx.kind, gachaFx.results, gachaFx.idx + 1);
+      } else if (gachaFx.results.length > 1) {
+        showGachaGrid();
+      }
     };
     document.getElementById('gr-gacha-close').onclick = function () {
       fx.classList.remove('on'); gachaFx = null; renderGacha();
     };
-    document.getElementById('gr-gacha-again').onclick = function () {
-      fx.classList.remove('on'); gachaFx = null; doGacha(kind);
+    againBtn.onclick = function () {
+      var k = gachaFx.kind, c = gachaFx.results.length;
+      fx.classList.remove('on'); gachaFx = null; doGacha(k, c);
     };
+  }
+  function showGachaGrid() {
+    gachaFx.grid = true;
+    var card = document.getElementById('gr-gacha-card');
+    card.style.width = 'min(88vw,360px)';
+    card.innerHTML =
+      '<div style="font-weight:900;font-size:18px;margin-bottom:12px">10回の結果</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:9px">' +
+        gachaFx.results.map(function (res) {
+          return '<div style="background:rgba(255,255,255,.1);border:2px solid ' + (res.isNew ? 'rgba(255,217,77,.9)' : 'rgba(255,255,255,.25)') + ';border-radius:14px;padding:8px 2px 6px;position:relative">' +
+            (res.isNew ? '<span style="position:absolute;top:-7px;right:-4px;background:#ffd94d;color:#5a3b00;font-size:9px;font-weight:900;border-radius:8px;padding:1px 5px">NEW</span>' : '') +
+            (gachaFx.kind === 'weapon' ? weaponImgTag(res.item, 40) : '<span style="font-size:32px">' + res.item.icon + '</span>') +
+            '<div style="font-size:9px;font-weight:800;line-height:1.3;margin-top:3px">' + esc(res.item.name) + '</div>' +
+            '<div style="font-size:9px;opacity:.8">' + (res.lv > 1 ? 'Lv.' + res.lv : '') + '</div></div>';
+        }).join('') +
+      '</div>';
+    card.classList.add('show');
+    document.getElementById('gr-gacha-btns').classList.add('show');
+    SFX.gem();
   }
   function gachaFxLoop(ts) {
     if (!gachaFx) return;
@@ -1028,7 +1142,6 @@
     var W = canvas.width, H = canvas.height;
     var t = (ts - gachaFx.t0) / 1000;
     ctx.clearRect(0, 0, W, H);
-    // 星空
     gachaFx.stars.forEach(function (st) {
       ctx.globalAlpha = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.4 + st.p));
       ctx.fillStyle = '#dfe9ff';
@@ -1037,7 +1150,6 @@
     ctx.globalAlpha = 1;
     var cx = W / 2, cy = H * 0.44;
     if (t < 0.85) {
-      // 光るカード裏面が浮かび上がる
       var k = Math.min(1, t / 0.55);
       var scale = 0.55 + 0.45 * (1 - Math.pow(1 - k, 3));
       var w = 190 * scale, h = 258 * scale;
@@ -1053,7 +1165,6 @@
       ctx.fill();
       ctx.shadowBlur = 0;
       ctx.strokeStyle = 'rgba(230,240,255,.95)'; ctx.lineWidth = 3; ctx.stroke();
-      // 星の紋章
       ctx.fillStyle = 'rgba(255,255,255,.95)';
       ctx.beginPath();
       for (var i = 0; i < 8; i++) {
@@ -1065,7 +1176,6 @@
       ctx.closePath(); ctx.fill();
       ctx.restore();
     } else if (t < 1.75) {
-      // カードが砕けて破片が飛び散る
       if (!gachaFx.burstPlayed) { gachaFx.burstPlayed = true; SFX.skill(); }
       var ft = t - 0.85;
       gachaFx.frags.forEach(function (f) {
@@ -1081,7 +1191,6 @@
       });
       ctx.globalAlpha = 1;
     } else if (t < 2.15) {
-      // 光の放射
       var bt = (t - 1.75) / 0.4;
       ctx.save();
       ctx.translate(cx, cy);
@@ -1101,7 +1210,10 @@
       gachaFx.shown = true;
       SFX.gem();
       document.getElementById('gr-gacha-card').classList.add('show');
-      document.getElementById('gr-gacha-btns').classList.add('show');
+      // 10回の途中はボタンなしでタップで次へ。最後（と1回）はボタンを出す
+      if (gachaFx.results.length === 1 || gachaFx.idx >= gachaFx.results.length - 1) {
+        document.getElementById('gr-gacha-btns').classList.add('show');
+      }
     }
     if (t < 2.6 || !gachaFx.shown) requestAnimationFrame(gachaFxLoop);
   }
