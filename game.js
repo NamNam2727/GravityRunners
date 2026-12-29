@@ -734,8 +734,10 @@
   function charAttack(c, isFront) {
     var w = c.stats.weapon;
     var dmgMul = isFront ? 1 : 0.7;
-    var target = nearestEnemy(w.range, run.partyX);
-    if (!target) { c.atkCd = 0.12; return; }
+    // 敵の有無にかかわらず、常に攻撃を繰り返す。
+    // 敵がいない時は前方へ向けて撃ち、照準用の仮ターゲットを使う。
+    var target = nearestEnemy(w.range, run.partyX) ||
+      { x: run.partyX + 320, y: run.feetY, size: 56, dead: true };
     c.atkCd = w.interval;
     c.swingT = 0.22;
     var dmg = c.stats.atk * dmgMul * (0.9 + Math.random() * 0.2);
@@ -918,6 +920,9 @@
     run.projectiles.forEach(function (p) {
       if (p.delay > 0) { p.delay -= dt; return; }
       p.life -= dt;
+      if (p.kind === 'comet' && (!p.target || p.target.dead)) {
+        p.target = nearestEnemy(560, p.x - 60); // 途中で敵を見つけたら追尾し始める
+      }
       if (p.kind === 'comet' && p.target && !p.target.dead) {
         var tx = p.target.x, ty = p.target.y - p.target.size / 2;
         var ang = Math.atan2(ty - p.y, tx - p.x);
