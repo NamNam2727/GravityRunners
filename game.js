@@ -1340,12 +1340,11 @@
       var w = findById(WEAPONS, p.equip.weapon);
       var isPartner = save.partnerUid === p.uid;
       html += '<div class="gr-item">' + portraitImg(p) +
-        '<div class="grow"><div class="nm">' + esc(p.name) +
-        (isPartner ? ' <span style="background:#ffd94d;color:#5a3b00;font-size:11px;font-weight:900;border-radius:8px;padding:2px 7px;vertical-align:2px">🤝 相棒中</span>' : '') +
-        '</div>' +
+        '<div class="grow"><div class="nm">' + esc(p.name) + '</div>' +
         '<div class="ds">Lv.' + p.level + '　' + weaponImgTag(w, 18) + ' ' + esc(w.name) + '　🏆' + (p.best || 0) + 'm<br>' +
         'フォロワー ' + followerCount(p.uid) + '人　使われた ' + (p.usedCount || 0) + '回</div></div>' +
-        '<div style="display:flex;flex-direction:column;gap:6px">' +
+        '<div style="display:flex;flex-direction:column;gap:6px;align-items:stretch">' +
+          (isPartner ? '<div style="background:#ffd94d;color:#5a3b00;font-size:14px;font-weight:900;border-radius:10px;padding:7px 10px;text-align:center">🤝 相棒中</div>' : '') +
           '<div style="display:flex;gap:6px">' +
             '<button class="gr-mini ghost" data-follow="' + esc(p.uid) + '">' + (isFollowing(p.uid) ? 'フォロー中' : 'フォロー') + '</button>' +
             '<button class="gr-mini ghost" data-profile="' + esc(p.uid) + '">プロフィール</button>' +
