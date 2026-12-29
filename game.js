@@ -2609,6 +2609,19 @@
     document.getElementById('gr-link').classList.add('on');
   }
   function closeLink() { document.getElementById('gr-link').classList.remove('on'); }
+  function openUnlinkConfirm() {
+    linkCard(
+      '<div style="font-weight:900;font-size:19px;margin-bottom:10px">アカウント連携を解除する？</div>' +
+      '<div style="text-align:left;font-size:14px;line-height:1.75">' +
+      '解除しても、クラウド上のデータはそのまま残るよ。もう一度連携すれば、データを復旧して続きから遊べるよ。</div>' +
+      '<button class="gr-btn" id="gr-unlink-yes">解除する</button>' +
+      '<button class="gr-btn sub" id="gr-unlink-no" style="margin-top:10px">やめる</button>');
+    document.getElementById('gr-unlink-no').onclick = closeLink;
+    document.getElementById('gr-unlink-yes').onclick = function () {
+      try { localStorage.removeItem(LINK_KEY); } catch (e) {}
+      location.reload();
+    };
+  }
   function openLinkFlow() {
     var code = String(Math.floor(10000000 + Math.random() * 90000000));
     var issuedAt = Math.floor(Date.now() / 1000);
@@ -2710,8 +2723,10 @@
       localStorage.setItem(LINK_KEY, JSON.stringify(
         { uid: acct.uid, name: acct.name, portrait: acct.portrait, token: token, choice: choice }));
     } catch (e) {}
-    linkCard('<div style="font-weight:900;font-size:18px;line-height:1.7">連携できたよ！<br>読み込み直すね…</div>');
-    setTimeout(function () { location.reload(); }, 900);
+    linkCard('<div style="font-weight:900;font-size:18px;line-height:1.7">連携が完了したよ！</div>' +
+      '<div style="text-align:left;font-size:14px;line-height:1.75;margin-top:8px">' +
+      '検索許可設定はOFFに戻してOKだよ。連携用の投稿も削除してOKだよ。<br>読み込み直すね…</div>');
+    setTimeout(function () { location.reload(); }, 3200);
   }
 
   // ---------- 起動 ----------
@@ -2722,7 +2737,7 @@
       '<div class="gr-title">GRAVITY<span class="x">×</span>RUNNERS</div>' +
       '<div class="gr-sub" style="margin-top:14px">読み込み中…</div></div>';
     show('home');
-    document.getElementById('gr-link-btn').onclick = openLinkFlow;
+    document.getElementById('gr-link-btn').onclick = function () { if (me.linked) openUnlinkConfirm(); else openLinkFlow(); };
     fetchMyInfo().then(function () {
       if (!me.inGravity) {
         var link = loadLink();
