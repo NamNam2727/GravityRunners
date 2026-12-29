@@ -72,7 +72,7 @@
       weaponLv: {}, passiveLv: {},
       owned: { weapon: ['star_blade'], passive: ['star_badge'] },
       equip: { weapon: 'star_blade', passives: ['star_badge'] },
-      follow: [], followers: [], partnerUid: null
+      follow: [], followers: [], partnerUid: null, mergePending: false
     };
   }
   function sanitizeSave(d) {
@@ -119,6 +119,7 @@
     if (Array.isArray(d.follow)) s.follow = d.follow.filter(function (x) { return typeof x === 'string'; }).slice(0, 200);
     if (Array.isArray(d.followers)) s.followers = d.followers.filter(function (x) { return typeof x === 'string'; }).slice(0, 500);
     s.partnerUid = typeof d.partnerUid === 'string' ? d.partnerUid : null;
+    s.mergePending = d.mergePending === true;
     return s;
   }
 
@@ -2538,11 +2539,27 @@
       return Promise.all([cacheLoad(), cloudLoad()]).then(function (pair) {
         var local = pair[0] || localLoad();
         var cloud = pair[1] === 'error' ? null : pair[1];
-        // タイムスタンプ比較で新しい方を採用
-        if (cloud && local) save = cloud.updatedAt >= local.updatedAt ? cloud : local;
-        else save = cloud || local || defaultSave();
+        if (cloud && local && local.mergePending) {
+          // 前回クラウドが読めず白紙で遊んだ分のポイント・星粒を、前のデータへ加算する
+          cloud.coins += local.coins;
+          cloud.gems += local.gems;
+          cloud.best = Math.max(cloud.best, local.best);
+          cloud.mergePending = false;
+          save = cloud;
+          localSave();
+          setTimeout(function () { toast('前回のポイントと星粒を加算したよ'); }, 600);
+        } else if (cloud && local) {
+          // タイムスタンプ比較で新しい方を採用
+          save = cloud.updatedAt >= local.updatedAt ? cloud : local;
+        } else save = cloud || local || defaultSave();
         // ローカルもなくクラウドが読めなかった白紙開始では、クラウドを上書きしない
-        if (!local && pair[1] === 'error') cloudSaveBlocked = true;
+        if (!local && pair[1] === 'error') {
+          cloudSaveBlocked = true;
+          save.mergePending = true;
+          setTimeout(function () {
+            toast('オンラインデータの読み込みに失敗したよ。今回のゲームで獲得したポイントと星粒は、次回起動時に前のデータに加算されるよ。');
+          }, 600);
+        }
         save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
         return claimUseReward().then(function () { return loadPlayers(); });
       });
