@@ -1078,7 +1078,7 @@
       }
     });
     run.enemies = run.enemies.filter(function (e) { return !e.dead && e.x > run.partyX - 320; });
-    if (run.boss && run.boss.dead) run.boss = null;
+    if (run.boss && (run.boss.dead || run.boss.x < run.partyX - 180)) run.boss = null; // 飛び越えたらHPゲージも消す
 
     // トゲ
     run.spikes.forEach(function (s) {
