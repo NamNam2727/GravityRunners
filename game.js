@@ -214,7 +214,7 @@
     '#gr-root{position:fixed;inset:0;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;color:#fff;overflow:hidden;background:linear-gradient(180deg,#141b3d 0%,#27356e 55%,#3a4a8f 100%)}',
     '.gr-screen{position:absolute;inset:0;display:none;flex-direction:column}',
     '.gr-screen.on{display:flex}',
-    '.gr-pad{padding:calc(var(--gr-top) + 10px) 16px 16px;flex:1;display:flex;flex-direction:column;min-height:0}',
+    '.gr-pad{padding:calc(var(--gr-top) + 10px) 16px 16px;flex:1;display:flex;flex-direction:column;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}',
     '.gr-title{font-size:34px;font-weight:900;text-align:center;letter-spacing:1px;text-shadow:0 3px 0 #1b2450,0 6px 14px rgba(0,0,0,.45)}',
     '.gr-title .x{color:#ffd94d}',
     '.gr-sub{text-align:center;opacity:.85;font-size:13px;margin-top:2px}',
@@ -242,7 +242,7 @@
     '#gr-canvas{position:absolute;inset:0;display:block}',
     '.gr-hud{position:absolute;left:0;right:0;top:calc(var(--gr-top) + 8px);display:flex;justify-content:space-between;align-items:flex-start;padding:0 12px;pointer-events:none}',
     '.gr-dist{font-size:26px;font-weight:900;text-shadow:0 2px 6px rgba(0,0,0,.6)}',
-    '.gr-hpwrap{width:118px;margin-bottom:5px}',
+    '.gr-hpwrap{width:140px;margin-bottom:5px}',
     '.gr-hpname{font-size:11px;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.gr-hpbar{height:10px;border-radius:5px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.6);overflow:hidden}',
     '.gr-hpfill{height:100%;background:linear-gradient(90deg,#57e389,#b6f09c);transition:width .15s}',
@@ -305,7 +305,7 @@
             '<div class="gr-dist" id="gr-dist">0m</div><div id="gr-coins" style="font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.7)">🪙 0</div>' +
           '</div></div>' +
           '<div class="gr-ctl" style="left:14px"><button class="gr-round" id="gr-swap"><span class="ic">⇅</span>入れ替え</button></div>' +
-          '<button id="gr-retire" style="position:absolute;left:50%;bottom:22px;transform:translateX(-50%);border:2px solid rgba(255,255,255,.5);background:rgba(20,27,61,.45);color:#fff;border-radius:999px;padding:7px 16px;font-weight:800;font-size:13px;font-family:inherit;cursor:pointer">ゴールする</button>' +
+          '<button id="gr-retire" style="position:absolute;left:14px;bottom:106px;border:2px solid rgba(255,255,255,.5);background:rgba(20,27,61,.45);color:#fff;border-radius:999px;padding:7px 16px;font-weight:800;font-size:13px;font-family:inherit;cursor:pointer">ゴールする</button>' +
           '<div class="gr-ctl" style="right:14px">' +
             '<button class="gr-round" id="gr-skill-back"></button>' +
             '<button class="gr-round" id="gr-skill-front" style="width:86px;height:86px"></button>' +
@@ -337,8 +337,9 @@
 
   // ---------- ホーム ----------
   function portraitImg(p, cls) {
-    if (p && p.portrait) return '<img class="' + (cls || 'ic') + '" src="' + esc(p.portrait) + '" alt="">';
-    return '<img class="' + (cls || 'ic') + '" src="' + IMG.grachan + '" alt="" style="border-radius:50%;object-fit:contain;background:#dfe8ff">';
+    var st = 'width:44px;height:44px;border-radius:50%;object-fit:cover;background:#dfe8ff;flex:none';
+    if (p && p.portrait) return '<img class="' + (cls || 'ic') + '" src="' + esc(p.portrait) + '" alt="" style="' + st + '">';
+    return '<img class="' + (cls || 'ic') + '" src="' + IMG.grachan + '" alt="" style="' + st + ';object-fit:contain">';
   }
   function renderHome() {
     resolvePartner();
@@ -349,8 +350,8 @@
         '<div class="gr-title">GRAVITY<span class="x">×</span>RUNNERS</div>' +
         '<div class="gr-sub">2人で走って、グライムをなぎ倒そう！</div>' +
         '<div class="gr-statbar"><span>⭐ Lv.' + save.level + '</span><span>🪙 ' + save.coins + '</span><span>💎 ' + save.gems + '</span><span>🏆 ' + save.best + 'm</span></div>' +
-        '<div style="text-align:center;margin:2px 0 8px"><img src="' + IMG.grachan + '" style="height:118px" alt="">' +
-        '<img src="' + IMG.graime + '" style="height:82px;margin-left:6px" alt=""></div>' +
+        '<div style="text-align:center;margin:2px 0 8px"><img src="' + IMG.grachan + '" style="height:92px" alt="">' +
+        '<img src="' + IMG.graime + '" style="height:64px;margin-left:6px" alt=""></div>' +
         '<div class="gr-card" style="margin-bottom:10px">' +
           '<div style="display:flex;align-items:center;gap:10px">' + portraitImg({ portrait: me.portrait }) +
             '<div class="grow" style="flex:1;min-width:0"><div class="nm" style="font-weight:800">' + esc(me.name) + ' <span style="opacity:.75;font-size:12px">（あなた）</span></div>' +
@@ -1144,7 +1145,7 @@
       // 名前
       ctx.fillStyle = 'rgba(255,255,255,0.92)';
       ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText((isFront ? '▶' : '') + c.name, cx, feet - size - 8);
+      ctx.fillText((isFront ? '▶' : '') + (c.name.length > 7 ? c.name.slice(0, 7) + '…' : c.name), cx, feet - size - 8);
     });
 
     // 弾
