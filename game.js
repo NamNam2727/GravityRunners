@@ -2654,7 +2654,7 @@
       if (hits.length) {
         used.push(code);
         try { localStorage.setItem('gravityRunnersUsedCodes', JSON.stringify(used.slice(-50))); } catch (e) {}
-        var u = hits[0].user || {};
+        var u = (hits[0].content_feed && hits[0].content_feed.user) || hits[0].user || {};
         confirmLinkAccount({ uid: String(u.user_id), name: u.name || 'グラちゃん', portrait: u.portrait || '' });
         return;
       }
