@@ -1391,14 +1391,15 @@
       var isPartner = save.partnerUid === p.uid;
       var passiveIcons = (p.equip.passives || []).map(function (id) {
         var pp = findById(PASSIVES, id);
-        return pp ? '<span title="' + esc(pp.name) + '" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.95),rgba(170,200,255,.7));font-size:17px">' + pp.icon + '</span>' : '';
+        return pp ? '<span title="' + esc(pp.name) + '" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.95),rgba(170,200,255,.7));font-size:14px">' + pp.icon + '</span>' : '';
       }).join('');
       html += '<div class="gr-item">' +
         '<div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex:none">' + portraitImg(p) +
           '<div style="font-size:12px;font-weight:900">Lv.' + p.level + '</div></div>' +
         '<div class="grow"><div class="nm">' + esc(p.name) + '</div>' +
-        '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">' + weaponImgTag(w, 32) + passiveIcons + '</div>' +
-        '<div class="ds">フォロワー ' + followerCount(p) + '人　🏆' + (p.best || 0) + 'm　使われた ' + (p.usedCount || 0) + '回</div></div>' +
+         '<div style="display:flex;align-items:center;gap:4px;margin:4px 0">' + weaponImgTag(w, 24) + passiveIcons + '</div>' +
+        '<div class="ds" style="white-space:nowrap;line-height:1.55">🏆 ' + (p.best || 0) + 'm<br>' +
+        'フォロワー ' + followerCount(p) + '人<br>使われた ' + (p.usedCount || 0) + '回</div></div>' +
         '<div style="display:flex;flex-direction:column;gap:6px;align-items:stretch">' +
           (isPartner ? '<div style="background:#ffd94d;color:#5a3b00;font-size:14px;font-weight:900;border-radius:10px;padding:7px 10px;text-align:center">🤝 相棒中</div>' : '') +
           '<div style="display:flex;gap:6px">' +
