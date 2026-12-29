@@ -199,12 +199,16 @@
     var btn = document.getElementById('gr-claim-btn');
     btn.textContent = (count * 100) + 'ポイント受け取る';
     document.getElementById('gr-claim').classList.add('on');
+    var claimed = false;
     btn.onclick = function () {
       btn.disabled = true;
-      save.usedCount = (save.usedCount || 0) + count;
-      save.coins += count * 100;
-      localSave();
-      SFX.gem();
+      if (!claimed) {
+        claimed = true;
+        save.usedCount = (save.usedCount || 0) + count;
+        save.coins += count * 100;
+        localSave();
+        SFX.gem();
+      }
       // 使用用セーブをクリアして保存（1日1回の判定用タイムスタンプは残す）。
       // 本体はローカルのみ。次回リザルト・ガチャ時にクラウドへ。
       var cleared = { count: 0, lastBy: pendingUse.lastBy, updatedAt: Date.now() };
@@ -212,12 +216,20 @@
       fetch(API + '/save', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId: 'grunners-use:' + me.uid, data: cleared })
-      }).catch(function () { /* 次回起動時にまた出るだけ */ })
-        .then(function () {
+      }).then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j || !j.ok) throw new Error('save failed');
           document.getElementById('gr-claim').classList.remove('on');
           btn.disabled = false;
           toast((count * 100) + 'ポイント受け取った！');
           renderHome();
+        })
+        .catch(function () {
+          // クリア保存が確認できるまでポップアップを閉じない（再タップで保存だけ再試行）
+          pendingUse = { count: count, lastBy: cleared.lastBy };
+          btn.disabled = false;
+          btn.textContent = 'もう一度タップして保存';
+          toast('保存に失敗したよ。もう一度タップしてね');
         });
     };
   }
