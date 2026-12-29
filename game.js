@@ -32,15 +32,15 @@
 
   // ---------- 装備データ（職業はなく、装備で攻撃方法が変わる） ----------
   var WEAPONS = [
-    { id: 'star_blade',     icon: '⚔️', name: 'ほしくずブレード',   price: 0,    interval: 0.45, dmg: 11, range: 105, kind: 'melee',
+    { id: 'star_blade',     icon: '⚔️', name: 'ほしくずブレード',   price: 0,    interval: 0.45, dmg: 16, range: 105, kind: 'melee',
       desc: '近くの敵を弧を描いて斬る。', skill: 'スピンスラッシュ', skillDesc: '周囲の敵をまとめて斬る', recast: 8 },
-    { id: 'star_shooter',   icon: '🔫', name: 'スターシューター',   price: 300,  interval: 0.3, dmg: 7,  range: 460, kind: 'shot',
+    { id: 'star_shooter',   icon: '🔫', name: 'スターシューター',   price: 300,  interval: 0.3, dmg: 6,  range: 460, kind: 'shot',
       desc: '星弾をまっすぐ高速連射する。', skill: 'バーストショット', skillDesc: '星弾を一気に8連射', recast: 10 },
-    { id: 'gravity_hammer', icon: '🔨', name: 'グラビティハンマー', price: 800,  interval: 1.2, dmg: 34, range: 130, kind: 'smash',
+    { id: 'gravity_hammer', icon: '🔨', name: 'グラビティハンマー', price: 800,  interval: 1.2, dmg: 48, range: 130, kind: 'smash',
       desc: '遅いが重い一撃で地面ごと叩く。', skill: 'グラビティプレス', skillDesc: '重力で画面内の敵を押し潰し鈍らせる', recast: 12 },
-    { id: 'comet_rod',      icon: '☄️', name: 'コメットロッド',     price: 1500, interval: 0.85, dmg: 19, range: 520, kind: 'homing',
+    { id: 'comet_rod',      icon: '☄️', name: 'コメットロッド',     price: 1500, interval: 0.85, dmg: 16, range: 520, kind: 'homing',
       desc: '波打つ彗星を水平に放つ。', skill: 'メテオシャワー', skillDesc: '流星を降らせて全体攻撃', recast: 14 },
-    { id: 'bubble_blaster', icon: '🫧', name: 'バブルブラスター',   price: 2400, interval: 0.62, dmg: 7,  range: 420, kind: 'spread',
+    { id: 'bubble_blaster', icon: '🫧', name: 'バブルブラスター',   price: 2400, interval: 0.62, dmg: 5,  range: 420, kind: 'spread',
       desc: '3方向に泡を飛ばして押し返す。', skill: 'ジャイアントバブル', skillDesc: '巨大な泡で敵を包んで押し流す', recast: 11 }
   ];
   var PASSIVES = [
@@ -1453,7 +1453,7 @@
     }).join('');
     updateSkillButtons();
   }
-  function distMNow() { return Math.max(0, (run.partyX - run.startX) / 50); }
+  function distMNow() { return run.tutorial < 3 ? 0 : Math.max(0, (run.partyX - run.startX) / 50); }
   function frontChar() { return run.chars[run.front]; }
   function backChar() { return run.chars[1 - run.front]; }
   function updateSkillButtons() {
