@@ -26,29 +26,29 @@
 
   // ---------- 装備データ（職業はなく、装備で攻撃方法が変わる） ----------
   var WEAPONS = [
-    { id: 'star_blade',     icon: '⚔️', name: 'ほしくずブレード',   price: 0,    interval: 0.55, dmg: 13, range: 105, kind: 'melee',
+    { id: 'star_blade',     icon: '⚔️', name: 'ほしくずブレード',   price: 0,    interval: 0.45, dmg: 11, range: 105, kind: 'melee',
       desc: '近くの敵を弧を描いて斬る。', skill: 'スピンスラッシュ', skillDesc: '周囲の敵をまとめて斬る', recast: 8 },
-    { id: 'star_shooter',   icon: '🔫', name: 'スターシューター',   price: 300,  interval: 0.42, dmg: 9,  range: 460, kind: 'shot',
+    { id: 'star_shooter',   icon: '🔫', name: 'スターシューター',   price: 300,  interval: 0.3, dmg: 7,  range: 460, kind: 'shot',
       desc: '星弾をまっすぐ高速連射する。', skill: 'バーストショット', skillDesc: '星弾を一気に8連射', recast: 10 },
-    { id: 'gravity_hammer', icon: '🔨', name: 'グラビティハンマー', price: 800,  interval: 0.95, dmg: 27, range: 130, kind: 'smash',
+    { id: 'gravity_hammer', icon: '🔨', name: 'グラビティハンマー', price: 800,  interval: 1.2, dmg: 34, range: 130, kind: 'smash',
       desc: '遅いが重い一撃で地面ごと叩く。', skill: 'グラビティプレス', skillDesc: '重力で画面内の敵を押し潰し鈍らせる', recast: 12 },
-    { id: 'comet_rod',      icon: '☄️', name: 'コメットロッド',     price: 1500, interval: 0.8,  dmg: 17, range: 520, kind: 'homing',
-      desc: '敵を追いかける彗星を放つ。', skill: 'メテオシャワー', skillDesc: '流星を降らせて全体攻撃', recast: 14 },
-    { id: 'bubble_blaster', icon: '🫧', name: 'バブルブラスター',   price: 2400, interval: 0.7,  dmg: 8,  range: 420, kind: 'spread',
+    { id: 'comet_rod',      icon: '☄️', name: 'コメットロッド',     price: 1500, interval: 0.85, dmg: 19, range: 520, kind: 'homing',
+      desc: '波打つ彗星を水平に放つ。', skill: 'メテオシャワー', skillDesc: '流星を降らせて全体攻撃', recast: 14 },
+    { id: 'bubble_blaster', icon: '🫧', name: 'バブルブラスター',   price: 2400, interval: 0.62, dmg: 7,  range: 420, kind: 'spread',
       desc: '3方向に泡を飛ばして押し返す。', skill: 'ジャイアントバブル', skillDesc: '巨大な泡で敵を包んで押し流す', recast: 11 }
   ];
-  var ARMORS = [
-    { id: 'normal_suit',  icon: '🧑‍🚀', name: 'ノーマルスーツ',     price: 0,    hp: 0,   def: 0, color: '#f5c98b', desc: 'いつもの宇宙服。' },
-    { id: 'armor_suit',   icon: '🛡️', name: 'アーマースーツ',     price: 400,  hp: 45,  def: 2, color: '#7fb2e5', desc: '体力+45、受けるダメージ-2。' },
-    { id: 'mithril_suit', icon: '✨', name: 'ミスリルスーツ',     price: 1200, hp: 95,  def: 4, color: '#b8f0e0', desc: '体力+95、受けるダメージ-4。' },
-    { id: 'gravity_suit', icon: '🌌', name: 'グラビティスーツ',   price: 2600, hp: 170, def: 7, color: '#c9a7eb', desc: '体力+170、受けるダメージ-7。' }
+  var PASSIVES = [
+    { id: 'star_badge',   icon: '⭐', name: 'ほしくずバッジ',     price: 0,    desc: '攻撃力+10%。', atkMul: 1.10 },
+    { id: 'speed_star',   icon: '💨', name: 'スピードスター',     price: 400,  desc: '攻撃間隔が15%短くなる。', intervalMul: 0.85 },
+    { id: 'barrier',      icon: '🛡️', name: 'バリアシールド',     price: 500,  desc: '体力+50、受けるダメージ-3。', hp: 50, def: 3 },
+    { id: 'jet_boots',    icon: '🚀', name: 'ジェットブーツ',     price: 500,  desc: 'ジャンプが少し高くなる。', jumpMul: 1.15 },
+    { id: 'crit_star',    icon: '💥', name: 'クリティカルスター', price: 800,  desc: '15%の確率でダメージ1.8倍。', crit: 0.15 },
+    { id: 'regen_ring',   icon: '💚', name: 'リジェネリング',     price: 900,  desc: '後衛での回復が2倍になる。', regenMul: 2.0 },
+    { id: 'quick_recast', icon: '⏱️', name: 'クイックリキャスト', price: 1000, desc: 'スキルのリキャストが25%短くなる。', recastMul: 0.75 },
+    { id: 'coin_magnet',  icon: '🧲', name: 'コインマグネット',   price: 1400, desc: 'コインを吸い寄せ、獲得量+50%。', coinMul: 1.5, magnet: true },
+    { id: 'lucky_star',   icon: '🍀', name: 'ラッキースター',     price: 1600, desc: 'ハートが出やすくなり、コイン+25%。', coinMul: 1.25, heartMul: 3 }
   ];
-  var ACCESSORIES = [
-    { id: 'star_badge',   icon: '⭐', name: 'ほしくずバッジ',   price: 0,    desc: '攻撃力+10%。', atkMul: 1.10 },
-    { id: 'jet_boots',    icon: '🚀', name: 'ジェットブーツ',   price: 500,  desc: 'ジャンプが少し高くなる。', jumpMul: 1.15 },
-    { id: 'regen_ring',   icon: '💚', name: 'リジェネリング',   price: 900,  desc: '後衛での回復が2倍になる。', regenMul: 2.0 },
-    { id: 'coin_magnet',  icon: '🧲', name: 'コインマグネット', price: 1400, desc: 'コインを吸い寄せ、獲得量+50%。', coinMul: 1.5, magnet: true }
-  ];
+  var MAX_PASSIVES = 3;
   function findById(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return list[0]; }
 
   // ---------- 状態 ----------
@@ -63,8 +63,8 @@
     return {
       v: 1, updatedAt: 0, uid: me.uid, name: me.name, portrait: me.portrait,
       level: 1, exp: 0, coins: 0, gems: 0, best: 0,
-      owned: { weapon: ['star_blade'], armor: ['normal_suit'], accessory: ['star_badge'] },
-      equip: { weapon: 'star_blade', armor: 'normal_suit', accessory: 'star_badge' },
+      owned: { weapon: ['star_blade'], passive: ['star_badge'] },
+      equip: { weapon: 'star_blade', passives: ['star_badge'] },
       follow: [], partnerUid: null
     };
   }
@@ -81,15 +81,24 @@
     s.gems = Math.max(0, Math.floor(+d.gems || 0));
     s.best = Math.max(0, Math.floor(+d.best || 0));
     if (d.owned) {
-      ['weapon', 'armor', 'accessory'].forEach(function (k) {
-        if (Array.isArray(d.owned[k]) && d.owned[k].length) s.owned[k] = d.owned[k].filter(function (x) { return typeof x === 'string'; });
-      });
+      if (Array.isArray(d.owned.weapon) && d.owned.weapon.length)
+        s.owned.weapon = d.owned.weapon.filter(function (x) { return typeof x === 'string'; });
+      var oldAcc = Array.isArray(d.owned.passive) ? d.owned.passive
+        : Array.isArray(d.owned.accessory) ? d.owned.accessory : null;
+      if (oldAcc && oldAcc.length)
+        s.owned.passive = oldAcc.filter(function (x) { return typeof x === 'string'; });
     }
     if (d.equip) {
-      ['weapon', 'armor', 'accessory'].forEach(function (k) {
-        if (typeof d.equip[k] === 'string') s.equip[k] = d.equip[k];
-      });
+      if (typeof d.equip.weapon === 'string') s.equip.weapon = d.equip.weapon;
+      if (Array.isArray(d.equip.passives))
+        s.equip.passives = d.equip.passives.filter(function (x) { return typeof x === 'string'; }).slice(0, MAX_PASSIVES);
+      else if (typeof d.equip.accessory === 'string')
+        s.equip.passives = [d.equip.accessory];
     }
+    // 所持していないパッシブは外し、重複も除く
+    s.equip.passives = s.equip.passives.filter(function (id, i, arr) {
+      return s.owned.passive.indexOf(id) >= 0 && arr.indexOf(id) === i;
+    }).slice(0, MAX_PASSIVES);
     if (Array.isArray(d.follow)) s.follow = d.follow.filter(function (x) { return typeof x === 'string'; }).slice(0, 200);
     s.partnerUid = typeof d.partnerUid === 'string' ? d.partnerUid : null;
     return s;
@@ -266,23 +275,39 @@
 
   // ---------- ステータス計算 ----------
   function charStats(level, equip) {
-    var w = findById(WEAPONS, equip.weapon), a = findById(ARMORS, equip.armor), ac = findById(ACCESSORIES, equip.accessory);
-    return {
-      weapon: w, armor: a, accessory: ac,
-      maxHp: Math.round(100 + (level - 1) * 9 + a.hp),
-      atk: (w.dmg + (level - 1) * 1.3) * (ac.atkMul || 1),
-      def: a.def,
-      jumpMul: ac.jumpMul || 1,
-      regenMul: ac.regenMul || 1,
-      coinMul: ac.coinMul || 1,
-      magnet: !!ac.magnet
+    var w = findById(WEAPONS, equip.weapon);
+    var passiveIds = Array.isArray(equip.passives) ? equip.passives.slice(0, MAX_PASSIVES)
+      : equip.accessory ? [equip.accessory] : [];
+    var st = {
+      weapon: w, passives: [],
+      maxHp: Math.round(100 + (level - 1) * 9),
+      atk: w.dmg + (level - 1) * 1.3,
+      def: 0, jumpMul: 1, regenMul: 1, coinMul: 1, magnet: false,
+      intervalMul: 1, recastMul: 1, crit: 0, heartMul: 1
     };
+    passiveIds.forEach(function (id) {
+      var p = PASSIVES.filter(function (x) { return x.id === id; })[0];
+      if (!p) return;
+      st.passives.push(p);
+      if (p.hp) st.maxHp += p.hp;
+      if (p.def) st.def += p.def;
+      if (p.atkMul) st.atk *= p.atkMul;
+      if (p.jumpMul) st.jumpMul *= p.jumpMul;
+      if (p.regenMul) st.regenMul *= p.regenMul;
+      if (p.coinMul) st.coinMul *= p.coinMul;
+      if (p.magnet) st.magnet = true;
+      if (p.intervalMul) st.intervalMul *= p.intervalMul;
+      if (p.recastMul) st.recastMul *= p.recastMul;
+      if (p.crit) st.crit += p.crit;
+      if (p.heartMul) st.heartMul *= p.heartMul;
+    });
+    return st;
   }
   function expNeed(level) { return Math.round(60 * Math.pow(level, 1.35)); }
 
   function npcPartner() {
     return { uid: null, name: 'おたすけグラちゃん', portrait: '', level: Math.max(1, save.level),
-             equip: { weapon: 'star_shooter', armor: 'normal_suit', accessory: 'star_badge' }, npc: true };
+             equip: { weapon: 'star_shooter', passives: ['star_badge', 'speed_star'] }, npc: true };
   }
   function resolvePartner() {
     if (save.partnerUid) {
@@ -390,8 +415,7 @@
   // ---------- 装備 ----------
   var EQUIP_TABS = [
     { key: 'weapon', label: '武器', list: WEAPONS },
-    { key: 'armor', label: 'スーツ', list: ARMORS },
-    { key: 'accessory', label: 'アクセサリー', list: ACCESSORIES }
+    { key: 'passive', label: 'パッシブ（最大3つ）', list: PASSIVES }
   ];
   function renderEquip(tabKey) {
     var tab = EQUIP_TABS.filter(function (t) { return t.key === tabKey; })[0] || EQUIP_TABS[0];
@@ -402,16 +426,29 @@
       '<div class="gr-tabs">' + EQUIP_TABS.map(function (t) {
         return '<button class="gr-tab' + (t.key === tab.key ? ' on' : '') + '" data-tab="' + t.key + '">' + t.label + '</button>';
       }).join('') + '</div>' +
+      (tab.key === 'passive'
+        ? '<div class="gr-sub">付けているパッシブ: ' +
+          (save.equip.passives.length
+            ? save.equip.passives.map(function (id) {
+                var p = findById(PASSIVES, id); return p.icon + esc(p.name);
+              }).join('　')
+            : 'なし') + '（' + save.equip.passives.length + '/' + MAX_PASSIVES + '）</div>'
+        : '') +
       '<div class="gr-list">';
     tab.list.forEach(function (item) {
       var owned = save.owned[tab.key].indexOf(item.id) >= 0;
-      var equipped = save.equip[tab.key] === item.id;
+      var equipped = tab.key === 'passive'
+        ? save.equip.passives.indexOf(item.id) >= 0
+        : save.equip[tab.key] === item.id;
       var extra = '';
-      if (tab.key === 'weapon') extra = '<br>スキル「' + esc(item.skill) + '」: ' + esc(item.skillDesc) + '（リキャスト' + item.recast + '秒）';
+      if (tab.key === 'weapon') extra = '<br>攻撃間隔 ' + item.interval + '秒／スキル「' + esc(item.skill) + '」: ' + esc(item.skillDesc) + '（リキャスト' + item.recast + '秒）';
       html += '<div class="gr-item"><div class="ic">' + (IMG['weapon_' + item.id] ? weaponImgTag(item, 40) : item.icon) + '</div>' +
         '<div class="grow"><div class="nm">' + esc(item.name) + '</div>' +
         '<div class="ds">' + esc(item.desc) + extra + '</div></div>' +
-        (equipped ? '<button class="gr-mini" disabled>装備中</button>'
+        (equipped && tab.key === 'passive' ? '<button class="gr-mini" data-unequip="' + item.id + '">外す</button>'
+          : equipped ? '<button class="gr-mini" disabled>装備中</button>'
+          : owned && tab.key === 'passive' && save.equip.passives.length >= MAX_PASSIVES
+            ? '<button class="gr-mini" disabled>枠いっぱい</button>'
           : owned ? '<button class="gr-mini" data-equip="' + item.id + '">装備する</button>'
           : '<button class="gr-mini" data-buy="' + item.id + '"' + (save.coins < item.price ? ' disabled' : '') + '>🪙' + item.price + '</button>') +
         '</div>';
@@ -423,7 +460,17 @@
     });
     screens.equip.querySelectorAll('[data-equip]').forEach(function (b) {
       b.onclick = function () {
-        save.equip[tab.key] = b.getAttribute('data-equip');
+        if (tab.key === 'passive') {
+          if (save.equip.passives.length < MAX_PASSIVES) save.equip.passives.push(b.getAttribute('data-equip'));
+        } else {
+          save.equip[tab.key] = b.getAttribute('data-equip');
+        }
+        localSave(); SFX.swap(); renderEquip(tab.key);
+      };
+    });
+    screens.equip.querySelectorAll('[data-unequip]').forEach(function (b) {
+      b.onclick = function () {
+        save.equip.passives = save.equip.passives.filter(function (id) { return id !== b.getAttribute('data-unequip'); });
         localSave(); SFX.swap(); renderEquip(tab.key);
       };
     });
@@ -433,7 +480,11 @@
         if (save.coins < item.price) return;
         save.coins -= item.price;
         save.owned[tab.key].push(item.id);
-        save.equip[tab.key] = item.id;
+        if (tab.key === 'passive') {
+          if (save.equip.passives.length < MAX_PASSIVES) save.equip.passives.push(item.id);
+        } else {
+          save.equip[tab.key] = item.id;
+        }
         localSave(); SFX.gem(); renderEquip(tab.key);
       };
     });
@@ -738,12 +789,12 @@
     }
   }
 
-  function damageEnemy(e, dmg, knock) {
+  function damageEnemy(e, dmg, knock, crit) {
     if (e.dead) return;
     e.hp -= dmg; e.hitT = 0.14;
     e.x += (knock || 14) * (e.boss ? 0.05 : 1);
     sparkFx(e.x - e.size * 0.3, e.y - e.size / 2, '#ffe27a', e.boss ? 8 : 5, 1);
-    addText(e.x, e.y - e.size - 6, Math.round(dmg), '#ffe27a');
+    addText(e.x, e.y - e.size - 6, crit ? '💥' + Math.round(dmg) : Math.round(dmg), crit ? '#ffb340' : '#ffe27a');
     SFX.hit();
     if (e.hp <= 0) {
       e.dead = true; run.kills++;
@@ -762,7 +813,7 @@
         addText(e.x, e.y - e.size - 58, '💎+3', '#9be7ff');
         toast('巨大グライムを倒した！ 💎+3');
         SFX.gem();
-      } else if (Math.random() < 0.05) {
+      } else if (Math.random() < 0.05 * Math.max(run.chars[0].stats.heartMul || 1, run.chars[1].stats.heartMul || 1)) {
         run.pickups.push({ x: e.x, y: e.y - 40, kind: 'heart', taken: false });
       }
     }
@@ -787,15 +838,16 @@
     // 敵がいない時は前方へ向けて撃ち、照準用の仮ターゲットを使う。
     var target = nearestEnemy(w.range, run.partyX) ||
       { x: run.partyX + 320, y: run.feetY, size: 56, dead: true };
-    c.atkCd = w.interval;
+    c.atkCd = w.interval * (c.stats.intervalMul || 1);
     c.swingT = 0.22; c.swingDur = 0.22;
-    var dmg = c.stats.atk * dmgMul * (0.9 + Math.random() * 0.2);
+    var crit = Math.random() < (c.stats.crit || 0);
+    var dmg = c.stats.atk * dmgMul * (0.9 + Math.random() * 0.2) * (crit ? 1.8 : 1);
     var sx = run.partyX + (isFront ? 34 : -30), sy = run.feetY - 52;
     if (w.kind === 'melee' || w.kind === 'smash') {
       var radius = w.kind === 'smash' ? 150 : 115;
       run.enemies.slice().forEach(function (e) {
         if (!e.dead && Math.abs(e.x - (run.partyX + 60)) < radius && Math.abs((e.y - e.size / 2) - (run.feetY - 40)) < 240) {
-          damageEnemy(e, dmg, w.kind === 'smash' ? 42 : 20);
+          damageEnemy(e, dmg, w.kind === 'smash' ? 42 : 20, crit);
         }
       });
       slashFx(run.partyX + (isFront ? 52 : -14), run.feetY - 48,
@@ -809,25 +861,25 @@
     } else if (w.kind === 'shot') {
       // スターシューター: 水平にまっすぐ高速で飛ぶ
       burst(sx + 16, sy, '#ffd94d', 4, { shape: 'spark', speed: 240, up: 0, life: 0.18 });
-      run.projectiles.push({ x: sx + 14, y: sy, vx: 840, vy: 0, kind: 'star', dmg: dmg, life: 0.85, grav: 0 });
+      run.projectiles.push({ x: sx + 14, y: sy, vx: 840, vy: 0, kind: 'star', dmg: dmg, life: 0.85, grav: 0, crit: crit });
     } else if (w.kind === 'spread') {
       // バブルブラスター: 前方3方向へ固定で放ち、泡はふわふわ浮き上がる
       [-0.3, -0.05, 0.2].forEach(function (a) {
         run.projectiles.push({ x: sx + 12, y: sy, vx: Math.cos(a) * 500, vy: Math.sin(a) * 500,
-          kind: 'bubble', dmg: dmg, life: 1.25, knock: 55, grav: -230, wobble: Math.random() * 6.28 });
+          kind: 'bubble', dmg: dmg, life: 1.25, knock: 55, grav: -230, wobble: Math.random() * 6.28, crit: crit });
       });
     } else if (w.kind === 'homing') {
       // コメットロッド: 魔法らしく水平に、波打ちながら飛ぶ
       ringFx(sx, sy - 16, '#ffb340', 34, 0.3, 4);
       run.projectiles.push({ x: sx + 10, y: sy - 14, baseY: sy - 14, vx: 580, vy: 0,
-        kind: 'comet', dmg: dmg, life: 1.6, grav: 0, age: 0, waveAmp: 30, waveFreq: 9 });
+        kind: 'comet', dmg: dmg, life: 1.6, grav: 0, age: 0, waveAmp: 30, waveFreq: 9, crit: crit });
     }
   }
 
   function useSkill(c) {
     if (!run || run.over || c.down || c.skillCd > 0) return;
     var w = c.stats.weapon;
-    c.skillCd = w.recast;
+    c.skillCd = w.recast * (c.stats.recastMul || 1);
     c.swingT = 0.4; c.swingDur = 0.4;
     SFX.skill();
     toast(w.icon + ' ' + w.skill + '！');
@@ -1047,7 +1099,7 @@
             burst(p.x, p.y, '#9be7ff', 20, { shape: 'star', speed: 360 });
             ringFx(p.x, p.y, '#9be7ff', p.aoe || 90, 0.36, 6);
           } else {
-            damageEnemy(e, p.dmg, p.knock || 16);
+            damageEnemy(e, p.dmg, p.knock || 16, p.crit);
           }
           p.life = 0;
         }
@@ -1245,7 +1297,7 @@
       else ctx.rotate(Math.sin(run.t * 11 + idx * 2) * 0.06);
       if (run.invulnT > 0 && isFront && Math.floor(run.t * 16) % 2 === 0) ctx.globalAlpha = 0.45;
       // スーツ色のマフラー
-      ctx.fillStyle = c.stats.armor.color;
+      ctx.fillStyle = '#f5c98b';
       ctx.beginPath(); ctx.ellipse(0, -size * 0.52, size * 0.3, size * 0.13, 0, 0, 6.29); ctx.fill();
       var img = imgGrachan;
       if (img.complete && img.naturalWidth) {
