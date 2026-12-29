@@ -122,6 +122,12 @@
   }
 
   // ---------- 保存 ----------
+  // ローカル保存はCache APIを使う（GRAVITYでもアプリを閉じて開き直しても残る。
+  // localStorageはアプリ終了で消えるため控えとしてだけ書く）。
+  var CACHE_NAME = 'gravity-runners-save-v1';
+  function cacheKey() {
+    return 'https://gravity-runners.local/save' + (me.uid ? '/' + me.uid : '');
+  }
   function localLoad() {
     try {
       var raw = localStorage.getItem(LOCAL_KEY + (me.uid ? ':' + me.uid : ''));
@@ -129,13 +135,27 @@
     } catch (e) { /* 読めなければ新規 */ }
     return null;
   }
+  function cacheLoad() {
+    if (!window.caches) return Promise.resolve(null);
+    return caches.open(CACHE_NAME)
+      .then(function (c) { return c.match(cacheKey()); })
+      .then(function (res) { return res ? res.json() : null; })
+      .then(function (d) { return d ? sanitizeSave(d) : null; })
+      .catch(function () { return null; });
+  }
   function localSave() {
     save.updatedAt = Date.now();
     save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
-    try { localStorage.setItem(LOCAL_KEY + (me.uid ? ':' + me.uid : ''), JSON.stringify(save)); } catch (e) { /* 保存できなくても遊べる */ }
+    var text = JSON.stringify(save);
+    try { localStorage.setItem(LOCAL_KEY + (me.uid ? ':' + me.uid : ''), text); } catch (e) { /* 控えが書けなくてもよい */ }
+    if (window.caches) {
+      caches.open(CACHE_NAME).then(function (c) {
+        return c.put(cacheKey(), new Response(text, { headers: { 'Content-Type': 'application/json' } }));
+      }).catch(function () { /* 保存できなくても遊べる */ });
+    }
   }
   function cloudSave() {
-    // GRAVITY外ではクラウド保存しない。呼ぶのは1ゲーム終了時のみ。
+    // GRAVITY外ではクラウド保存しない。呼ぶのはゲームリザルト時とガチャ時のみ（回数節約）。
     if (!me.inGravity || !me.uid) return Promise.resolve(false);
     save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
     return fetch(API + '/save', {
@@ -173,7 +193,7 @@
         return fetch(API + '/save', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ userId: useKey, data: cleared })
-        }).then(function () { return cloudSave(); }).then(function () { return count; });
+        }).then(function () { return count; }); // 本体はローカルのみ。次回リザルト・ガチャ時にクラウドへ
       })
       .catch(function () { return 0; });
   }
@@ -847,7 +867,7 @@
       if (save.coins < cost) return;
       save.coins -= cost;
       save.weaponLv[selId] = lv + 1;
-      localSave(); cloudSave(); SFX.gem();
+      localSave(); SFX.gem(); // 強化はローカル保存のみ（クラウドはリザルト・ガチャ時）
       toast(sel.name + ' +' + lv + ' になった！');
       renderEnhance(selId);
     };
@@ -2053,8 +2073,9 @@
       '<div class="gr-sub" style="margin-top:14px">読み込み中…</div></div>';
     show('home');
     fetchMyInfo().then(function () {
-      var local = localLoad();
-      return cloudLoad().then(function (cloud) {
+      return Promise.all([cacheLoad(), cloudLoad()]).then(function (pair) {
+        var local = pair[0] || localLoad();
+        var cloud = pair[1];
         // タイムスタンプ比較で新しい方を採用
         if (cloud && local) save = cloud.updatedAt >= local.updatedAt ? cloud : local;
         else save = cloud || local || defaultSave();
