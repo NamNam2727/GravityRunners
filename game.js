@@ -547,14 +547,13 @@
   var NAV = [
     { key: 'equip', label: '装備変更', icon: '🎒' },
     { key: 'enhance', label: '強化', icon: '🔨' },
-    { key: 'prep', label: '走る', icon: '🏃' },
+    { key: 'home', label: 'ホーム', icon: '🏠' },
     { key: 'gacha', label: 'ガチャ', icon: '🎰' },
     { key: 'friends', label: 'フレンド', icon: '👥' }
   ];
   function navHtml(active) {
     return '<div class="gr-bottomnav">' + NAV.map(function (n) {
       var key = n.key, label = n.label, icon = n.icon;
-      if (n.key === 'prep' && active !== '') { key = 'home'; label = 'ホーム'; icon = '🏠'; }
       return '<button class="gr-navbtn' + (n.key === active ? ' on' : '') + '" data-nav="' + key + '">' +
         '<span class="ic">' + icon + '</span>' + label + '</button>';
     }).join('') + '</div>';
@@ -566,7 +565,6 @@
         SFX.swap();
         if (k === 'equip') renderEquip('weapon');
         else if (k === 'enhance') renderEnhance();
-        else if (k === 'prep') renderPrep();
         else if (k === 'home') renderHome();
         else if (k === 'gacha') renderGacha();
         else if (k === 'friends') renderFriends('following');
@@ -805,8 +803,10 @@
             passiveHtml +
           '</div>' +
         '</div>' +
-      '</div>' + navHtml('');
+        '<button class="gr-btn" id="gr-home-run" style="align-self:flex-end;width:58%;border-radius:999px;padding:16px 10px;font-size:19px;margin-top:10px">🏃 走る</button>' +
+      '</div>' + navHtml('home');
     bindNav(screens.home);
+    document.getElementById('gr-home-run').onclick = function () { SFX.swap(); renderPrep(); };
     show('home');
     startPreview(save.equip.weapon, false, 'home');
   }
