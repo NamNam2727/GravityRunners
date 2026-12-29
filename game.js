@@ -1208,7 +1208,7 @@
       else lvMap[item.id] = weaponLvOf(lvMap, item.id) + 1;
       results.push({ item: item, isNew: isNew, lv: weaponLvOf(lvMap, item.id) });
     }
-    localSave(); cloudSave(); // ガチャ時はクラウド保存
+    localSave(); // ガチャはローカル保存のみ（クラウドはリザルト時）
     playGachaFx(kind, results, 0);
   }
   // ガチャ演出：暗い星空に光るカード→砕けて飛び散る→光の放射→結果カード。
