@@ -1024,19 +1024,19 @@
       if (startX === null) return;
       dragX = e.clientX - startX;
       if (Math.abs(dragX) > 8) moved = true;
-      // 端では引っ張りに抵抗感を付ける
-      var resist = ((gachaKind === 'weapon' && dragX > 0) || (gachaKind === 'passive' && dragX < 0)) ? 0.45 : 1;
-      applyDrag(dragX * resist, false);
+      // 武器は左へ（パッシブへ）、パッシブは右へ（武器へ）だけ動かせる。逆方向は動かさない
+      if (gachaKind === 'weapon' && dragX > 0) dragX = 0;
+      if (gachaKind === 'passive' && dragX < 0) dragX = 0;
+      applyDrag(dragX, false);
     });
     function endDrag() {
       if (startX === null) return;
       var dx = dragX;
       startX = null; dragX = 0;
-      if (Math.abs(dx) > 56) {
+      if ((gachaKind === 'weapon' && dx < -56) || (gachaKind === 'passive' && dx > 56)) {
         gachaKind = dx < 0 ? 'passive' : 'weapon';
         SFX.swap();
-        applyDrag(dx < 0 ? -window.innerWidth * 0.62 : window.innerWidth * 0.62, true);
-        setTimeout(renderGacha, 240);
+        renderGacha();
       } else {
         applyDrag(0, true);
         if (!moved) openGachaList(gachaKind);
