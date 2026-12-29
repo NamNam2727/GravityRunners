@@ -69,7 +69,7 @@
     return {
       v: 1, updatedAt: 0, uid: me.uid, name: me.name, portrait: me.portrait, frame: me.frame || '',
       level: 1, exp: 0, coins: 0, gems: 0, best: 0, usedCount: 0,
-      weaponLv: {}, passiveLv: {},
+      weaponLv: {}, passiveLv: {}, skillLv: {},
       owned: { weapon: ['star_blade'], passive: ['star_badge'] },
       equip: { weapon: 'star_blade', passives: ['star_badge'] },
       follow: [], followers: [], partnerUid: null, mergePending: false
@@ -84,7 +84,7 @@
     s.portrait = typeof d.portrait === 'string' ? d.portrait : '';
     s.frame = typeof d.frame === 'string' ? d.frame : '';
     s.usedCount = Math.max(0, Math.floor(+d.usedCount || 0));
-    ['weaponLv', 'passiveLv'].forEach(function (k) {
+    ['weaponLv', 'passiveLv', 'skillLv'].forEach(function (k) {
       if (d[k] && typeof d[k] === 'object') {
         Object.keys(d[k]).forEach(function (id) {
           var lv = Math.floor(+d[k][id] || 0);
@@ -292,7 +292,7 @@
             ? String(it.data.uid) : String(it.userId).slice(CLOUD_PREFIX.length);
           var d = sanitizeSave(it.data);
           return { uid: uid, name: d.name, portrait: d.portrait, frame: d.frame, level: d.level, best: d.best,
-                   equip: d.equip, weaponLv: d.weaponLv, passiveLv: d.passiveLv, usedCount: d.usedCount,
+                   equip: d.equip, weaponLv: d.weaponLv, passiveLv: d.passiveLv, skillLv: d.skillLv, usedCount: d.usedCount,
                    follow: d.follow, followers: d.followers, updatedAt: d.updatedAt };
         }).filter(function (p) { return p.uid && p.uid !== me.uid; });
         return players;
@@ -478,7 +478,7 @@
 
   // ---------- ステータス計算 ----------
   function weaponLvOf(lvMap, id) { return (lvMap && lvMap[id]) || 1; }
-  function charStats(level, equip, weaponLv, passiveLv) {
+  function charStats(level, equip, weaponLv, passiveLv, skillLv) {
     var w = findById(WEAPONS, equip.weapon);
     var wlv = weaponLvOf(weaponLv, w.id);
     var passiveIds = Array.isArray(equip.passives) ? equip.passives.slice(0, MAX_PASSIVES)
@@ -488,6 +488,8 @@
       maxHp: Math.round(100 + (level - 1) * 9),
       atk: w.dmg * (1 + 0.1 * (wlv - 1)),
       weaponLv: wlv,
+      skillLv: weaponLvOf(skillLv, w.id),
+      skillMul: 1 + 0.25 * (weaponLvOf(skillLv, w.id) - 1), // ダブりでスキル倍率アップ
       jumpMul: 1, regenMul: 1, coinMul: 1, magnet: false,
       intervalMul: 1, recastMul: 1, crit: 0, heartMul: 1
     };
@@ -922,7 +924,8 @@
         (equipped ? ' <span style="color:#ffd94d">装備中</span>' : '') + '</div>' +
         '<div style="font-size:13px;opacity:.9;line-height:1.5">' + esc(sel.desc) +
         (isPassive ? '' : '<br>攻撃間隔 ' + sel.interval + '秒／スキル「' + esc(sel.skill) + '」' + esc(sel.skillDesc) +
-          '（リキャスト' + sel.recast + '秒）') + '</div>' +
+          '（リキャスト' + sel.recast + '秒）<br>スキルLv.' + weaponLvOf(save.skillLv, sel.id) +
+          '（ダメージ×' + (1 + 0.25 * (weaponLvOf(save.skillLv, sel.id) - 1)).toFixed(2) + '）') + '</div>' +
         (equipped && isPassive
           ? '<button class="gr-btn sub" id="gr-equip-confirm" style="margin-top:8px;padding:10px">外す</button>'
           : equipped
@@ -1164,9 +1167,9 @@
     box.querySelectorAll('[data-gitem]').forEach(function (b) {
       b.onclick = function () {
         var item = findById(pool, b.getAttribute('data-gitem'));
-        var lv = weaponLvOf(kind === 'weapon' ? save.weaponLv : save.passiveLv, item.id);
+        var lv = weaponLvOf(kind === 'weapon' ? save.skillLv : save.passiveLv, item.id);
         document.getElementById('gr-gacha-detail').innerHTML =
-          '<b style="font-size:15px">' + esc(item.name) + (lv > 1 ? ' Lv.' + lv : '') + '</b><br>' + esc(item.desc) +
+          '<b style="font-size:15px">' + esc(item.name) + (lv > 1 ? ' ' + (kind === 'weapon' ? 'スキルLv.' : 'Lv.') + lv : '') + '</b><br>' + esc(item.desc) +
           (kind === 'weapon' ? '<br>攻撃間隔 ' + item.interval + '秒／威力 ' + item.dmg +
             '<br>スキル「' + esc(item.skill) + '」' + esc(item.skillDesc) + '（リキャスト' + item.recast + '秒）' : '');
         SFX.swap();
@@ -1185,7 +1188,7 @@
       var item = pool[Math.floor(Math.random() * pool.length)];
       var ownedList = save.owned[kind];
       var isNew = ownedList.indexOf(item.id) < 0;
-      var lvMap = kind === 'weapon' ? save.weaponLv : save.passiveLv;
+      var lvMap = kind === 'weapon' ? save.skillLv : save.passiveLv;
       if (isNew) ownedList.push(item.id);
       else lvMap[item.id] = weaponLvOf(lvMap, item.id) + 1;
       results.push({ item: item, isNew: isNew, lv: weaponLvOf(lvMap, item.id) });
@@ -1210,9 +1213,9 @@
     card.innerHTML =
       (results.length > 1 ? '<div style="font-size:12px;opacity:.85;font-weight:800">' + (idx + 1) + ' / ' + results.length + '</div>' : '') +
       (res.isNew ? '<div style="font-weight:900;color:#ffd94d;font-size:20px;text-shadow:0 0 12px rgba(255,217,77,.8)">NEW!</div>'
-             : '<div style="font-weight:900;color:#bfe9ff">ダブり！強化された</div>') +
+             : '<div style="font-weight:900;color:#bfe9ff">ダブり！' + (kind === 'weapon' ? 'スキル強化' : '強化された') + '</div>') +
       '<div style="margin:12px 0 6px">' + (kind === 'weapon' ? weaponImgTag(item, 96) : '<span style="font-size:72px">' + item.icon + '</span>') + '</div>' +
-      '<div style="font-weight:900;font-size:21px">' + esc(item.name) + (res.lv > 1 ? ' Lv.' + res.lv : '') + '</div>' +
+      '<div style="font-weight:900;font-size:21px">' + esc(item.name) + (res.lv > 1 ? ' ' + (kind === 'weapon' ? 'スキルLv.' : 'Lv.') + res.lv : '') + '</div>' +
       '<div style="font-size:13px;opacity:.92;line-height:1.6;margin-top:6px">' + esc(item.desc) + '</div>' +
       (results.length > 1 && idx < results.length - 1 ? '<div style="font-size:12px;opacity:.8;margin-top:12px">タップで次へ</div>' : '');
     var againBtn = document.getElementById('gr-gacha-again');
@@ -1260,7 +1263,7 @@
             (res.isNew ? '<span style="position:absolute;top:-7px;right:-4px;background:#ffd94d;color:#5a3b00;font-size:9px;font-weight:900;border-radius:8px;padding:1px 5px">NEW</span>' : '') +
             (gachaFx.kind === 'weapon' ? weaponImgTag(res.item, 40) : '<span style="font-size:32px">' + res.item.icon + '</span>') +
             '<div style="font-size:9px;font-weight:800;line-height:1.3;margin-top:3px">' + esc(res.item.name) + '</div>' +
-            '<div style="font-size:9px;opacity:.8">' + (res.lv > 1 ? 'Lv.' + res.lv : '') + '</div></div>';
+            '<div style="font-size:9px;opacity:.8">' + (res.lv > 1 ? (gachaFx.kind === 'weapon' ? 'スキルLv.' : 'Lv.') + res.lv : '') + '</div></div>';
         }).join('') +
       '</div>';
     card.classList.add('show');
@@ -1514,7 +1517,7 @@
   }
 
   function makeRunner(data, isMe) {
-    var st = charStats(data.level, data.equip, data.weaponLv, data.passiveLv);
+    var st = charStats(data.level, data.equip, data.weaponLv, data.passiveLv, data.skillLv);
     return {
       name: data.name, portrait: data.portrait || '', level: data.level, isMe: !!isMe,
       stats: st, hp: st.maxHp, maxHp: st.maxHp, down: false,
@@ -1532,7 +1535,7 @@
       W: window.innerWidth, H: window.innerHeight,
       t: 0, partyX: 0, feetY: 0, vy: 0, jumps: 2, grounded: true,
       front: 0, swapCd: 0, swapAnim: 0, invulnT: 0, shake: 0, hurtFlash: 0, whiteFlash: 0, dustT: 0,
-      chars: [makeRunner({ name: me.name, portrait: me.portrait, level: save.level, equip: save.equip, weaponLv: save.weaponLv, passiveLv: save.passiveLv }, true),
+      chars: [makeRunner({ name: me.name, portrait: me.portrait, level: save.level, equip: save.equip, weaponLv: save.weaponLv, passiveLv: save.passiveLv, skillLv: save.skillLv }, true),
               makeRunner(partner, false)],
       segments: [], enemies: [], projectiles: [], particles: [], texts: [], pickups: [], spikes: [], effects: [],
       genX: -200, spawnT: 1.2, coinT: 2, bossAt: 500, boss: null,
@@ -1804,7 +1807,7 @@
     c.swingT = 0.4; c.swingDur = 0.4;
     SFX.skill();
     toast(w.icon + ' ' + w.skill + '！');
-    var dmg = c.stats.atk;
+    var dmg = c.stats.atk * (c.stats.skillMul || 1);
     if (w.id === 'star_blade') {
       run.enemies.slice().forEach(function (e) {
         if (!e.dead && Math.abs(e.x - run.partyX) < 210) damageEnemy(e, dmg * 2.6, 60);
