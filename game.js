@@ -64,8 +64,30 @@
   function skillLvText(w, lv) {
     var mul = 1 + 0.25 * (lv - 1);
     if (w.id === 'first_aid_kit') return '回復量 最大体力の' + Math.round(Math.min(0.6, 0.22 * mul) * 100) + '%';
-    if (w.id === 'shadow_dagger') return '効果時間 ' + (3 + (mul - 1) * 4).toFixed(2).replace(/0$/, '') + '秒';
+    if (w.id === 'shadow_dagger') return '効果時間 ' + (3 + (mul - 1) * 1).toFixed(2).replace(/0$/, '') + '秒';
     return 'ダメージ×' + mul.toFixed(2);
+  }
+  function passiveDesc(p, lv) {
+    var f = 1 + 0.3 * (lv - 1);
+    var pct = function (v) { return Math.round(v * 100); };
+    switch (p.id) {
+      case 'star_badge': return '攻撃力+' + pct(0.10 * f) + '%。';
+      case 'speed_star': {
+        var im = Math.max(0.5, 1 - 0.15 * f);
+        return '攻撃間隔が' + pct(1 - im) + '%短くなる。' + (im <= 0.5 ? '（上限）' : '');
+      }
+      case 'barrier': return '体力+' + Math.round(60 * f) + '。';
+      case 'jet_boots': return 'ジャンプが' + pct(0.15 * f) + '%高くなる。';
+      case 'crit_star': return Math.min(100, pct(0.15 * f)) + '%の確率でダメージ1.8倍（通常攻撃のみ）。';
+      case 'regen_ring': return '後衛での回復が' + (1 + f).toFixed(1).replace(/\.0$/, '') + '倍になる。';
+      case 'quick_recast': {
+        var rm = Math.max(0.4, 1 - 0.25 * f);
+        return 'スキルのリキャストが' + pct(1 - rm) + '%短くなる。' + (rm <= 0.4 ? '（上限）' : '');
+      }
+      case 'coin_magnet': return 'ポイントを吸い寄せ、獲得量+' + pct(0.5 * f) + '%。';
+      case 'lucky_star': return 'ハートが出やすくなり（出現率' + Math.min(100, pct(0.05 * (1 + 2 * f))) + '%）、ポイント+' + pct(0.25 * f) + '%。';
+      default: return p.desc;
+    }
   }
   function findById(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return list[0]; }
 
@@ -1053,7 +1075,7 @@
       desc = '<div style="font-weight:900">' + esc(sel.name) +
         (isPassive ? (lv > 1 ? ' Lv.' + lv : '') : (lv > 1 ? ' +' + (lv - 1) : '')) +
         (equipped ? ' <span style="color:#ffd94d">装備中</span>' : '') + '</div>' +
-        '<div style="font-size:13px;opacity:.9;line-height:1.5">' + esc(sel.desc) +
+        '<div style="font-size:13px;opacity:.9;line-height:1.5">' + esc(isPassive ? passiveDesc(sel, lv) : sel.desc) +
         (isPassive ? '' : '<br>攻撃間隔 ' + sel.interval + '秒／スキル「' + esc(sel.skill) + '」' + esc(sel.skillDesc) +
           '（リキャスト' + sel.recast + '秒）<br>スキルLv.' + weaponLvOf(save.skillLv, sel.id) +
           '（' + skillLvText(sel, weaponLvOf(save.skillLv, sel.id)) + '）') + '</div>' +
@@ -1300,7 +1322,7 @@
         var item = findById(pool, b.getAttribute('data-gitem'));
         var lv = weaponLvOf(kind === 'weapon' ? save.skillLv : save.passiveLv, item.id);
         document.getElementById('gr-gacha-detail').innerHTML =
-          '<b style="font-size:15px">' + esc(item.name) + (lv > 1 ? ' ' + (kind === 'weapon' ? 'スキルLv.' : 'Lv.') + lv : '') + '</b><br>' + esc(item.desc) +
+          '<b style="font-size:15px">' + esc(item.name) + (lv > 1 ? ' ' + (kind === 'weapon' ? 'スキルLv.' : 'Lv.') + lv : '') + '</b><br>' + esc(kind === 'passive' ? passiveDesc(item, lv) : item.desc) +
           (kind === 'weapon' ? '<br>攻撃間隔 ' + item.interval + '秒／威力 ' + item.dmg +
             '<br>スキル「' + esc(item.skill) + '」' + esc(item.skillDesc) + '（リキャスト' + item.recast + '秒）' : '');
         SFX.swap();
@@ -1347,7 +1369,7 @@
              : '<div style="font-weight:900;color:#bfe9ff">ダブり！' + (kind === 'weapon' ? 'スキル強化' : '強化された') + '</div>') +
       '<div style="margin:12px 0 6px">' + (kind === 'weapon' ? weaponImgTag(item, 96) : '<span style="font-size:72px">' + item.icon + '</span>') + '</div>' +
       '<div style="font-weight:900;font-size:21px">' + esc(item.name) + (res.lv > 1 ? ' ' + (kind === 'weapon' ? 'スキルLv.' : 'Lv.') + res.lv : '') + '</div>' +
-      '<div style="font-size:13px;opacity:.92;line-height:1.6;margin-top:6px">' + esc(item.desc) + '</div>' +
+      '<div style="font-size:13px;opacity:.92;line-height:1.6;margin-top:6px">' + esc(kind === 'passive' ? passiveDesc(item, res.lv) : item.desc) + '</div>' +
       (results.length > 1 && idx < results.length - 1 ? '<div style="font-size:12px;opacity:.8;margin-top:12px">タップで次へ</div>' : '');
     var againBtn = document.getElementById('gr-gacha-again');
     againBtn.innerHTML = results.length > 1 ? 'もう10回まわす<br><small>星粒 ×10</small>' : 'もう1回まわす<br><small>星粒 ×1</small>';
@@ -1848,7 +1870,7 @@
   }
 
   function damageEnemy(e, dmg, knock, crit) {
-    if (e.dead) return;
+    if (e.dead || e.falling) return; // 落下中の敵は報酬・撃破数なしで退場する
     e.hp -= dmg; e.hitT = 0.14;
     e.x += (knock || 14) * (e.boss ? 0.05 : 1);
     sparkFx(e.x - e.size * 0.3, e.y - e.size / 2, '#ffe27a', e.boss ? 8 : 5, 1);
@@ -1880,7 +1902,7 @@
   function nearestEnemy(range, fromX) {
     var best = null, bestDx = 1e9;
     run.enemies.forEach(function (e) {
-      if (e.dead) return;
+      if (e.dead || e.falling) return;
       var dx = e.x - fromX;
       if (dx > -40 && dx < range && Math.abs((e.y - e.size / 2) - (run.feetY - 40)) < 280 && dx < bestDx) {
         best = e; bestDx = dx;
@@ -1997,7 +2019,7 @@
       burst(run.partyX + 200, run.feetY - 48, '#cfe8ff', 22, { shape: 'spark', speed: 520, up: 30 });
       run.shake = Math.max(run.shake, 5);
     } else if (w.id === 'shadow_dagger') {
-      c.ghostT = 3 + ((c.stats.skillMul || 1) - 1) * 4; // スキルLvで効果時間延長（Lv.5で4秒、Lv.10で5.25秒）
+      c.ghostT = 3 + ((c.stats.skillMul || 1) - 1) * 1; // スキルLvで効果時間延長（Lv.5で4秒、Lv.10で5.25秒）
       burst(charWorldX(c), c.feetY - 50, '#c9a7eb', 20, { shape: 'star', speed: 260, up: 60 });
       ringFx(charWorldX(c), c.feetY - 48, '#c9a7eb', 76, 0.4, 6);
     } else if (w.id === 'bubble_blaster') {
@@ -2099,9 +2121,10 @@
         c.grounded = false;
         if (c.jumps === 2) c.jumps = 1; // 落下中は2段目だけ
       }
-      if (c.feetY > run.H + 90) fell = true;
+      if (!c.down && c === frontChar() && c.feetY > run.H + 90) fell = true; // 落下終了は前衛のみ
     });
     var fc = frontChar(), bc = backChar();
+    if (bc.down) { bc.feetY = fc.feetY; bc.vy = 0; bc.jumpQueue = []; } // ダウン者は前衛に追従（穴で終了しない）
     if (!bc.down && !fc.down && bc.feetY > run.groundY + 150 && fc.feetY <= run.groundY + 40) {
       bc.feetY = fc.feetY; bc.vy = 0; bc.jumps = 2; bc.grounded = fc.grounded; bc.jumpQueue = [];
       burst(run.partyX - 34, bc.feetY - 50, '#9be7ff', 14, { shape: 'star', speed: 240, up: 80 });
@@ -2179,7 +2202,8 @@
       else {
         // 移動やノックバックで穴の上に出たら落ちる
         var eg = groundAt(e.x, run.groundY);
-        if (eg === null || eg > run.groundY + 4) {
+        if (e.falling || eg === null || eg > run.groundY + 4) {
+          e.falling = true; // 一度落ち始めたら地面へ瞬間移動で戻らない
           e.vy = (e.vy || 0) + 2100 * dt;
           e.y += e.vy * dt;
           if (e.y > run.H + 120) e.dead = true; // 落下で退場（報酬なし）
@@ -2190,7 +2214,7 @@
       // 接触ダメージ（前衛が受ける）
       var dx = e.x - (run.partyX + 34);
       var dy = (e.y - e.size / 2) - (run.feetY - 42);
-      if (Math.abs(dx) < e.size * 0.42 + 26 && Math.abs(dy) < e.size * 0.5 + 34) {
+      if (!e.falling && Math.abs(dx) < e.size * 0.42 + 26 && Math.abs(dy) < e.size * 0.5 + 34) {
         hurtFront(e.dmg);
         if (!e.boss) e.x += 90;
       }
@@ -2589,6 +2613,21 @@
       if (p.kind === 'meteor') {
         ctx.save(); ctx.translate(x, p.y); ctx.rotate(Math.PI);
         ctx.fillText('☄️', 0, 12); ctx.restore();
+      } else if (p.kind === 'comet') {
+        ctx.save();
+        var grad = ctx.createLinearGradient(x, p.y, x - 54, p.y);
+        grad.addColorStop(0, 'rgba(255,200,110,.95)');
+        grad.addColorStop(1, 'rgba(255,120,40,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(x, p.y - 8);
+        ctx.quadraticCurveTo(x - 20, p.y - 13, x - 54, p.y);
+        ctx.quadraticCurveTo(x - 20, p.y + 13, x, p.y + 8);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ffe9b0';
+        ctx.shadowColor = '#ff9a3c'; ctx.shadowBlur = 16;
+        ctx.beginPath(); ctx.arc(x, p.y, 10, 0, 6.29); ctx.fill();
+        ctx.restore();
       } else {
         ctx.fillText(p.kind === 'star' ? '⭐' : '🫧', x, p.y + 8);
       }
