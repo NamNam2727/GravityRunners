@@ -732,7 +732,11 @@
       }
       if (ct < 0.26) {
         var prog = ct / 0.26;
-        if (isGun) armAng = 0.28 - Math.sin(prog * Math.PI) * 0.34;
+        if (w.kind === 'spear') {
+          armAng = prog < 0.35 ? 0.35 + (prog / 0.35) * 0.45
+            : prog < 0.6 ? 0.8 - ((prog - 0.35) / 0.25) * 0.72
+            : 0.08 + ((prog - 0.6) / 0.4) * 0.4;
+        } else if (isGun) armAng = 0.28 - Math.sin(prog * Math.PI) * 0.34;
         else {
           var ease = prog < 0.35 ? prog / 0.35 * 0.25 : 0.25 + (prog - 0.35) / 0.65 * 0.75;
           armAng = -0.62 + ease * 1.78;
@@ -774,7 +778,7 @@
         : w.kind === 'homing' ? [0.2, 0.88] : [0.34, 0.86]);
       ctx.save();
       ctx.translate(handX, handY);
-      ctx.rotate(isGun ? armAng - 0.28 : armAng - 0.35);
+      ctx.rotate(w.kind === 'spear' ? armAng - 0.78 : isGun ? armAng - 0.28 : armAng - 0.35);
       ctx.drawImage(wimg, -ww * grip[0], -wh * grip[1], ww, wh);
       ctx.restore();
     }
@@ -817,6 +821,15 @@
         ctx.fillStyle = '#ffe9b0';
         ctx.shadowColor = '#ff9a3c'; ctx.shadowBlur = 16;
         ctx.beginPath(); ctx.arc(p.x, p.y, 10, 0, 6.29); ctx.fill();
+      } else if (p.kind === 'thrust') {
+        var kt = 1 - p.life / 0.26;
+        ctx.strokeStyle = 'rgba(207,232,255,' + (0.95 - kt * 0.8) + ')';
+        ctx.lineWidth = 8 - kt * 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 60 + kt * 130, p.y); ctx.stroke();
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(p.x + 6, p.y - 9); ctx.lineTo(p.x + 50 + kt * 110, p.y - 9); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(p.x + 6, p.y + 9); ctx.lineTo(p.x + 50 + kt * 110, p.y + 9); ctx.stroke();
       } else if (p.kind === 'slash') {
         var k = 1 - p.life / 0.26;
         ctx.strokeStyle = 'rgba(207,232,255,' + (0.95 - k * 0.8) + ')';
@@ -861,7 +874,7 @@
     } else if (w.kind === 'melee' || w.kind === 'dagger') {
       preview.shots.push({ kind: 'slash', x: cx + (w.kind === 'dagger' ? 44 : 58), y: feet - 86, vx: 0, vy: 0, life: 0.26, t: 0 });
     } else if (w.kind === 'spear') {
-      preview.shots.push({ kind: 'slash', x: cx + 120, y: feet - 86, vx: 0, vy: 0, life: 0.26, t: 0 });
+      preview.shots.push({ kind: 'thrust', x: cx + 56, y: feet - 92, vx: 0, vy: 0, life: 0.26, t: 0 });
     } else if (w.kind === 'smash') {
       preview.shots.push({ kind: 'ring', x: cx + 86, y: feet - 8, vx: 0, vy: 0, life: 0.4, t: 0 });
     }
@@ -1722,6 +1735,9 @@
     run.effects.push({ kind: 'ring', x: x, y: y, color: color, maxR: maxR || 70,
       life: life || 0.38, t: 0, width: width || 5 });
   }
+  function thrustFx(x, y, color, len) {
+    run.effects.push({ kind: 'thrust', x: x, y: y, color: color, r: len || 190, life: 0.22, t: 0 });
+  }
   function slashFx(x, y, color, r, flip) {
     run.effects.push({ kind: 'slash', x: x, y: y, color: color, r: r || 86,
       life: 0.2, t: 0, flip: !!flip });
@@ -1799,7 +1815,8 @@
           damageEnemy(e, dmg, w.kind === 'smash' ? 42 : w.kind === 'spear' ? 34 : 20, crit);
         }
       });
-      slashFx(run.partyX + (w.kind === 'spear' ? 150 : isFront ? 52 : -14), run.feetY - 48,
+      if (w.kind === 'spear') thrustFx(run.partyX + (isFront ? 46 : -22), run.feetY - 52, '#cfe8ff', 200);
+      else slashFx(run.partyX + (isFront ? 52 : -14), run.feetY - 48,
         w.kind === 'smash' ? '#ffb340' : w.kind === 'dagger' ? '#c9a7eb' : '#cfe8ff',
         w.kind === 'smash' ? 118 : w.kind === 'dagger' ? 56 : 88, Math.random() < 0.5);
       burst(run.partyX + 80, run.feetY - 30, w.kind === 'smash' ? '#ffb340' : '#cfe8ff',
@@ -1881,7 +1898,7 @@
           damageEnemy(e, dmg * 2.2, 280);
         }
       });
-      slashFx(run.partyX + 190, run.feetY - 48, '#cfe8ff', 150, false);
+      thrustFx(run.partyX + 40, run.feetY - 52, '#ffffff', 300);
       burst(run.partyX + 200, run.feetY - 48, '#cfe8ff', 22, { shape: 'spark', speed: 520, up: 30 });
       run.shake = Math.max(run.shake, 5);
     } else if (w.id === 'shadow_dagger') {
@@ -2354,7 +2371,12 @@
         var prog = c.swingT > 0 ? 1 - c.swingT / (c.swingDur || 0.22) : -1;
         var armAng;
         if (prog >= 0) {
-          if (isGun) {
+          if (wpn.kind === 'spear') {
+            // 槍は引いてから真っ直ぐ突く
+            armAng = prog < 0.35 ? 0.35 + (prog / 0.35) * 0.45
+              : prog < 0.6 ? 0.8 - ((prog - 0.35) / 0.25) * 0.72
+              : 0.08 + ((prog - 0.6) / 0.4) * 0.4;
+          } else if (isGun) {
             armAng = 0.28 - Math.sin(prog * Math.PI) * 0.34; // 反動で跳ね上がる
           } else {
             var ease = prog < 0.35 ? prog / 0.35 * 0.25 : 0.25 + (prog - 0.35) / 0.65 * 0.75;
@@ -2398,7 +2420,7 @@
             : [0.34, 0.86]);
           ctx.save();
           ctx.translate(handX, handY);
-          ctx.rotate(isGun ? armAng - 0.28 : armAng - 0.35);
+          ctx.rotate(wpn.kind === 'spear' ? armAng - 0.78 : isGun ? armAng - 0.28 : armAng - 0.35);
           ctx.drawImage(wimg, -ww * grip[0], -wh * grip[1], ww, wh);
           ctx.restore();
         } else {
@@ -2428,6 +2450,19 @@
         ctx.beginPath(); ctx.ellipse(x, e.y, rr, rr * 0.42, 0, 0, 6.29); ctx.stroke();
         ctx.globalAlpha = (1 - k) * 0.35;
         ctx.beginPath(); ctx.ellipse(x, e.y, rr * 0.72, rr * 0.3, 0, 0, 6.29); ctx.stroke();
+      } else if (e.kind === 'thrust') {
+        var tk = Math.sin(Math.min(1, k * 1.2) * Math.PI);
+        ctx.translate(x, e.y);
+        ctx.globalAlpha = tk * 0.95;
+        ctx.strokeStyle = e.color;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 10 * tk + 2;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(e.r * (0.35 + 0.65 * k), 0); ctx.stroke();
+        ctx.globalAlpha = tk * 0.6;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 4 * tk + 1;
+        ctx.beginPath(); ctx.moveTo(6, -9); ctx.lineTo(e.r * (0.3 + 0.6 * k), -9); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(6, 9); ctx.lineTo(e.r * (0.3 + 0.6 * k), 9); ctx.stroke();
       } else if (e.kind === 'slash') {
         var sweep = Math.sin(Math.min(1, k * 1.15) * Math.PI);
         ctx.translate(x, e.y);
