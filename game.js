@@ -155,9 +155,10 @@
       }).catch(function () { /* 保存できなくても遊べる */ });
     }
   }
+  var cloudSaveBlocked = false; // 起動時にクラウドが読めず白紙で始めた時は上書き防止で保存しない
   function cloudSave() {
     // GRAVITY外ではクラウド保存しない。呼ぶのはゲームリザルト時とガチャ時のみ（回数節約）。
-    if (!me.inGravity || !me.uid) return Promise.resolve(false);
+    if (!me.inGravity || !me.uid || cloudSaveBlocked) return Promise.resolve(false);
     save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
     return fetch(API + '/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -170,8 +171,11 @@
     if (!me.inGravity || !me.uid) return Promise.resolve(null);
     return fetch(API + '/load?userId=' + encodeURIComponent(CLOUD_PREFIX + me.uid))
       .then(function (r) { return r.json(); })
-      .then(function (j) { return (j && j.ok && j.data) ? sanitizeSave(j.data) : null; })
-      .catch(function () { return null; });
+      .then(function (j) {
+        if (!j || !j.ok) return 'error';
+        return j.data ? sanitizeSave(j.data) : null;
+      })
+      .catch(function () { return 'error'; });
   }
   // IDごとにセーブは2つ：本体（grunners:<uid>）とフレンド使用用（grunners-use:<uid>）。
   // 相棒に使われた分は使用用セーブに溜まり、ログイン時に値があれば
@@ -2533,10 +2537,12 @@
     fetchMyInfo().then(function () {
       return Promise.all([cacheLoad(), cloudLoad()]).then(function (pair) {
         var local = pair[0] || localLoad();
-        var cloud = pair[1];
+        var cloud = pair[1] === 'error' ? null : pair[1];
         // タイムスタンプ比較で新しい方を採用
         if (cloud && local) save = cloud.updatedAt >= local.updatedAt ? cloud : local;
         else save = cloud || local || defaultSave();
+        // ローカルもなくクラウドが読めなかった白紙開始では、クラウドを上書きしない
+        if (!local && pair[1] === 'error') cloudSaveBlocked = true;
         save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
         return claimUseReward().then(function () { return loadPlayers(); });
       });
