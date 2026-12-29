@@ -61,6 +61,12 @@
     { id: 'lucky_star',   icon: '🍀', name: 'ラッキースター',     price: 1600, desc: 'ハートが出やすくなり、ポイント+25%。', coinMul: 1.25, heartMul: 3 }
   ];
   var MAX_PASSIVES = 3;
+  function skillLvText(w, lv) {
+    var mul = 1 + 0.25 * (lv - 1);
+    if (w.id === 'first_aid_kit') return '回復量 最大体力の' + Math.round(Math.min(0.6, 0.22 * mul) * 100) + '%';
+    if (w.id === 'shadow_dagger') return '効果時間 ' + (3 + (mul - 1) * 4).toFixed(2).replace(/0$/, '') + '秒';
+    return 'ダメージ×' + mul.toFixed(2);
+  }
   function findById(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return list[0]; }
 
   // ---------- 状態 ----------
@@ -1049,7 +1055,7 @@
         '<div style="font-size:13px;opacity:.9;line-height:1.5">' + esc(sel.desc) +
         (isPassive ? '' : '<br>攻撃間隔 ' + sel.interval + '秒／スキル「' + esc(sel.skill) + '」' + esc(sel.skillDesc) +
           '（リキャスト' + sel.recast + '秒）<br>スキルLv.' + weaponLvOf(save.skillLv, sel.id) +
-          '（ダメージ×' + (1 + 0.25 * (weaponLvOf(save.skillLv, sel.id) - 1)).toFixed(2) + '）') + '</div>' +
+          '（' + skillLvText(sel, weaponLvOf(save.skillLv, sel.id)) + '）') + '</div>' +
         (equipped && isPassive
           ? '<button class="gr-btn sub" id="gr-equip-confirm" style="margin-top:8px;padding:10px">外す</button>'
           : equipped
