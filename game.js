@@ -931,6 +931,7 @@
                 return '<button class="gr-nameitem' + (item.id === selId ? ' sel' : '') + '" data-sel="' + item.id + '">' +
                   '<span class="nic">' + (isPassive ? item.icon : weaponImgTag(item, 28)) + '</span>' +
                   esc(item.name) + (lv > 1 ? ' <b>Lv.' + lv + '</b>' : '') +
+                  (eq ? '<span style="margin-left:auto;flex:none;background:#ffd94d;color:#5a3b00;font-weight:900;font-size:12px;border-radius:6px;padding:2px 7px">E</span>' : '') +
                   '</button>';
               }).join('') +
             '</div>' +
