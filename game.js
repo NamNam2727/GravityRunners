@@ -578,9 +578,29 @@
       screens[n] = document.getElementById('gr-' + n);
     });
     adjustLayout();
-    document.getElementById('gr-sound').onclick = function () {
+    var soundBtn = document.getElementById('gr-sound');
+    function applySound() { soundBtn.textContent = soundOn ? '🔊' : '🔇'; }
+    // 音のON/OFFはローカルに保存（Cache API＋控えのlocalStorage）
+    try {
+      var savedSound = localStorage.getItem('gravityRunnersSound');
+      if (savedSound !== null) { soundOn = savedSound === '1'; applySound(); }
+    } catch (e) {}
+    if (window.caches) {
+      caches.open(CACHE_NAME).then(function (c) {
+        return c.match('https://gravity-runners.local/sound');
+      }).then(function (res) { return res ? res.text() : null; })
+        .then(function (t) { if (t !== null) { soundOn = t === '1'; applySound(); } })
+        .catch(function () {});
+    }
+    soundBtn.onclick = function () {
       soundOn = !soundOn;
-      this.textContent = soundOn ? '🔊' : '🔇';
+      applySound();
+      try { localStorage.setItem('gravityRunnersSound', soundOn ? '1' : '0'); } catch (e) {}
+      if (window.caches) {
+        caches.open(CACHE_NAME).then(function (c) {
+          return c.put('https://gravity-runners.local/sound', new Response(soundOn ? '1' : '0'));
+        }).catch(function () {});
+      }
     };
   }
   function adjustLayout() {
