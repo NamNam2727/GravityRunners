@@ -687,7 +687,7 @@
       '<div class="gr-chardesc">' + (descHtml || '') + '</div></div>';
   }
   // キャラプレビュー（装備画面では武器の攻撃間隔で振り続ける）
-  var preview = { raf: 0, weaponId: null, swing: false, particles: [], shots: [], lastCycle: -1, start: 0 };
+  var preview = { raf: 0, weaponId: null, swing: false, particles: [], shots: [], lastCycle: -1, start: 0, t: 0, skillAt: -9, ghostUntil: -9 };
   function stopPreview() {
     if (preview.raf) cancelAnimationFrame(preview.raf);
     preview.raf = 0;
@@ -700,8 +700,18 @@
     preview.shots = [];
     preview.lastCycle = -1;
     preview.start = performance.now();
+    preview.skillAt = -9; preview.ghostUntil = -9;
     var cv = document.getElementById('gr-preview-' + screenKey);
     if (!cv) return;
+    if (screenKey === 'equip' || screenKey === 'enhance') {
+      cv.style.cursor = 'pointer';
+      cv.onclick = function () {
+        preview.skillAt = preview.t; preview.skillFxDone = false;
+        var w = findById(WEAPONS, preview.weaponId || save.equip.weapon);
+        SFX.skill();
+        toast(w.icon + ' ' + w.skill + '！');
+      };
+    }
     var ctx = cv.getContext('2d');
     function frame(now) {
       if (!document.getElementById('gr-preview-' + screenKey)) { preview.raf = 0; return; }
@@ -711,6 +721,7 @@
     preview.raf = requestAnimationFrame(frame);
   }
   function drawPreview(ctx, cv, t) {
+    preview.t = t;
     var W = cv.width, H = cv.height;
     ctx.clearRect(0, 0, W, H);
     var w = findById(WEAPONS, preview.weaponId || save.equip.weapon);
@@ -723,7 +734,24 @@
     ctx.beginPath(); ctx.ellipse(cx, H - 18, 52, 10, 0, 0, 6.29); ctx.fill();
     // 腕の角度
     var armAng;
-    if (preview.swing) {
+    var skillProg = (t - preview.skillAt) / 0.7;
+    if (skillProg >= 0 && skillProg < 1) {
+      if (!preview.skillFxDone) {
+        preview.skillFxDone = true;
+        spawnPreviewSkillFx(w, cx, feet, t);
+      }
+      // スキル動作: 大きく振りかぶって振り下ろす（槍は大きく引いて突く）
+      if (w.kind === 'spear') {
+        armAng = skillProg < 0.4 ? 0.35 + (skillProg / 0.4) * 0.55
+          : skillProg < 0.65 ? 0.9 - ((skillProg - 0.4) / 0.25) * 0.85
+          : 0.05 + ((skillProg - 0.65) / 0.35) * 0.45;
+      } else if (isGun) {
+        armAng = 0.28 - Math.sin(skillProg * Math.PI) * 0.5;
+      } else {
+        var se = skillProg < 0.4 ? skillProg / 0.4 * 0.3 : 0.3 + (skillProg - 0.4) / 0.6 * 0.7;
+        armAng = -0.95 + se * 2.2;
+      }
+    } else if (preview.swing) {
       var cycle = Math.floor(t / w.interval);
       var ct = t - cycle * w.interval;
       if (cycle !== preview.lastCycle) {
@@ -748,6 +776,7 @@
       armAng = (isGun ? 0.28 : 0.72) + Math.sin(t * 2.2) * 0.05;
     }
     // 本体（右腕なし）
+    if (t < preview.ghostUntil) ctx.globalAlpha = 0.4;
     ctx.fillStyle = '#f5c98b';
     ctx.beginPath(); ctx.ellipse(cx, feet - size * 0.52, size * 0.3, size * 0.13, 0, 0, 6.29); ctx.fill();
     if (imgGrachan.complete && imgGrachan.naturalWidth) {
@@ -782,9 +811,11 @@
       ctx.drawImage(wimg, -ww * grip[0], -wh * grip[1], ww, wh);
       ctx.restore();
     }
+    ctx.globalAlpha = 1;
     // 攻撃の軌道
     preview.shots = preview.shots.filter(function (p) { return p.life > 0 && p.x < W + 40; });
     preview.shots.forEach(function (p) {
+      if (p.delay > 0) { p.delay -= 1 / 60; return; }
       p.life -= 1 / 60; p.t += 1 / 60;
       p.x += p.vx / 60;
       if (p.kind === 'comet') p.y = p.baseY + Math.sin(p.t * 9) * 26;
@@ -808,6 +839,15 @@
         ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, 6.29); ctx.fill(); ctx.stroke();
         ctx.fillStyle = 'rgba(255,255,255,0.85)';
         ctx.beginPath(); ctx.arc(p.x - 5, p.y - 5, 3.5, 0, 6.29); ctx.fill();
+      } else if (p.kind === 'bigbubble') {
+        ctx.strokeStyle = 'rgba(191,233,255,0.95)'; ctx.lineWidth = 3;
+        ctx.fillStyle = 'rgba(191,233,255,0.2)';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 44, 0, 6.29); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath(); ctx.arc(p.x - 15, p.y - 15, 9, 0, 6.29); ctx.fill();
+      } else if (p.kind === 'meteor') {
+        ctx.font = '34px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('☄️', p.x, p.y);
       } else if (p.kind === 'comet') {
         var grad = ctx.createLinearGradient(p.x - 54, p.y, p.x, p.y);
         grad.addColorStop(0, 'rgba(255,120,40,0)');
@@ -859,6 +899,41 @@
       ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 6.29); ctx.fill();
       ctx.restore();
     });
+  }
+  function spawnPreviewSkillFx(w, cx, feet, t) {
+    var sx = cx + 70, sy = feet - 92;
+    function parts(color, n, spd) {
+      for (var i = 0; i < n; i++) {
+        var ang = Math.random() * 6.28;
+        preview.particles.push({ x: cx + 40, y: feet - 90, vx: Math.cos(ang) * spd * (0.4 + Math.random()),
+          vy: Math.sin(ang) * spd * 0.7 - 60, life: 0.7, size: 3 + Math.random() * 4, color: color });
+      }
+    }
+    if (w.id === 'star_blade') {
+      preview.shots.push({ kind: 'slash', x: cx + 40, y: feet - 90, vx: 0, vy: 0, life: 0.26, t: 0 });
+      preview.shots.push({ kind: 'ring', x: cx + 40, y: feet - 8, vx: 0, vy: 0, life: 0.4, t: 0 });
+      parts('#cfe8ff', 26, 300);
+    } else if (w.id === 'star_shooter') {
+      for (var i = 0; i < 8; i++) preview.shots.push({ kind: 'star', x: sx, y: sy + (i % 3 - 1) * 16,
+        vx: 560, vy: (i % 3 - 1) * 36, life: 0.85, t: 0, delay: i * 0.07 });
+    } else if (w.id === 'gravity_hammer') {
+      preview.shots.push({ kind: 'ring', x: cx + 150, y: feet - 8, vx: 0, vy: 0, life: 0.4, t: 0 });
+      parts('#c9a7eb', 30, 340);
+    } else if (w.id === 'comet_rod') {
+      for (var j = 0; j < 7; j++) preview.shots.push({ kind: 'meteor', x: cx + 40 + j * 52,
+        y: feet - 240 - Math.random() * 40, vx: -30, vy: 420, life: 0.75, t: 0, delay: j * 0.08 });
+    } else if (w.id === 'bubble_blaster') {
+      preview.shots.push({ kind: 'bigbubble', x: sx, y: sy - 16, vx: 300, vy: -26, life: 1.3, t: 0 });
+    } else if (w.id === 'first_aid_kit') {
+      preview.shots.push({ kind: 'ring', x: cx, y: feet - 8, vx: 0, vy: 0, life: 0.4, t: 0 });
+      parts('#8dffb0', 26, 200);
+    } else if (w.id === 'gravity_lance') {
+      preview.shots.push({ kind: 'thrust', x: cx + 56, y: sy, vx: 0, vy: 0, life: 0.26, t: 0 });
+      parts('#cfe8ff', 18, 380);
+    } else if (w.id === 'shadow_dagger') {
+      preview.ghostUntil = t + 1.4;
+      parts('#c9a7eb', 22, 260);
+    }
   }
   function spawnPreviewFx(w, cx, feet) {
     // 攻撃の軌道そのもの（弾・泡・彗星・斬撃・衝撃波）
