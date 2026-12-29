@@ -807,7 +807,7 @@
         : w.kind === 'homing' ? [0.2, 0.88] : [0.34, 0.86]);
       ctx.save();
       ctx.translate(handX, handY);
-      ctx.rotate(w.kind === 'spear' ? armAng - 0.78 : isGun ? armAng - 0.28 : armAng - 0.35);
+      ctx.rotate(w.kind === 'spear' ? 0.85 - (armAng - 0.08) * 0.25 : isGun ? armAng - 0.28 : armAng - 0.35);
       ctx.drawImage(wimg, -ww * grip[0], -wh * grip[1], ww, wh);
       ctx.restore();
     }
@@ -2495,7 +2495,7 @@
             : [0.34, 0.86]);
           ctx.save();
           ctx.translate(handX, handY);
-          ctx.rotate(wpn.kind === 'spear' ? armAng - 0.78 : isGun ? armAng - 0.28 : armAng - 0.35);
+          ctx.rotate(wpn.kind === 'spear' ? 0.85 - (armAng - 0.08) * 0.25 : isGun ? armAng - 0.28 : armAng - 0.35);
           ctx.drawImage(wimg, -ww * grip[0], -wh * grip[1], ww, wh);
           ctx.restore();
         } else {
