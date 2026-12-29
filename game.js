@@ -1326,7 +1326,7 @@
           ctx.save();
           ctx.translate(shX, shY);
           ctx.rotate(armAng);
-          var aw = armLen * 1.5, ah = aw * imgArm.naturalHeight / imgArm.naturalWidth;
+          var aw = armLen * 1.28, ah = aw * imgArm.naturalHeight / imgArm.naturalWidth;
           ctx.drawImage(imgArm, -aw * 0.16, -ah * 0.82, aw, ah);
           ctx.restore();
         }
