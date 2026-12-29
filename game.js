@@ -14,6 +14,12 @@
 
   var BASE = window.__GR_BASE__ || '';
   var IMG = window.__GR_IMG__ || { grachan: BASE + 'assets/grachan.png', graime: BASE + 'assets/graime.png' };
+  function weaponImgTag(w, px) {
+    var src = IMG['weapon_' + w.id];
+    if (!src) return w.icon;
+    return '<img src="' + src + '" alt="" style="width:' + px + 'px;height:' + px +
+      'px;object-fit:contain;vertical-align:-' + Math.round(px * 0.28) + 'px">';
+  }
   var API = 'https://game-save-api.namnam2727.workers.dev';
   var CLOUD_PREFIX = 'grunners:';
   var LOCAL_KEY = 'gravityRunnersSaveV1';
@@ -357,10 +363,10 @@
         '<div class="gr-card" style="margin-bottom:10px">' +
           '<div style="display:flex;align-items:center;gap:10px">' + portraitImg({ portrait: me.portrait }) +
             '<div class="grow" style="flex:1;min-width:0"><div class="nm" style="font-weight:800">' + esc(me.name) + ' <span style="opacity:.75;font-size:12px">（あなた）</span></div>' +
-            '<div style="font-size:12px;opacity:.85">Lv.' + save.level + '　' + myW.icon + ' ' + esc(myW.name) + '</div></div></div>' +
+            '<div style="font-size:12px;opacity:.85">Lv.' + save.level + '　' + weaponImgTag(myW, 20) + ' ' + esc(myW.name) + '</div></div></div>' +
           '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">' + portraitImg(partner) +
             '<div style="flex:1;min-width:0"><div style="font-weight:800">' + esc(partner.name) + ' <span style="opacity:.75;font-size:12px">（相棒）</span></div>' +
-            '<div style="font-size:12px;opacity:.85">Lv.' + partner.level + '　' + pW.icon + ' ' + esc(pW.name) + '</div></div>' +
+            '<div style="font-size:12px;opacity:.85">Lv.' + partner.level + '　' + weaponImgTag(pW, 20) + ' ' + esc(pW.name) + '</div></div>' +
             '<button class="gr-mini" id="gr-change-partner">相棒を変える</button></div>' +
         '</div>' +
         '<button class="gr-btn" id="gr-start">🏃 スタート！</button>' +
@@ -402,7 +408,7 @@
       var equipped = save.equip[tab.key] === item.id;
       var extra = '';
       if (tab.key === 'weapon') extra = '<br>スキル「' + esc(item.skill) + '」: ' + esc(item.skillDesc) + '（リキャスト' + item.recast + '秒）';
-      html += '<div class="gr-item"><div class="ic">' + item.icon + '</div>' +
+      html += '<div class="gr-item"><div class="ic">' + (IMG['weapon_' + item.id] ? weaponImgTag(item, 40) : item.icon) + '</div>' +
         '<div class="grow"><div class="nm">' + esc(item.name) + '</div>' +
         '<div class="ds">' + esc(item.desc) + extra + '</div></div>' +
         (equipped ? '<button class="gr-mini" disabled>装備中</button>'
@@ -466,7 +472,7 @@
       var isPartner = save.partnerUid === p.uid;
       html += '<div class="gr-item">' + portraitImg(p) +
         '<div class="grow"><div class="nm">' + esc(p.name) + '</div>' +
-        '<div class="ds">Lv.' + p.level + '　' + w.icon + ' ' + esc(w.name) + '　🏆' + (p.best || 0) + 'm<br>' +
+        '<div class="ds">Lv.' + p.level + '　' + weaponImgTag(w, 18) + ' ' + esc(w.name) + '　🏆' + (p.best || 0) + 'm<br>' +
         'フォロワー ' + followerCount(p.uid) + '人</div></div>' +
         '<div style="display:flex;flex-direction:column;gap:6px">' +
           (isPartner ? '<button class="gr-mini" disabled>相棒中</button>'
@@ -507,9 +513,16 @@
   }
 
   // ---------- ラン本体 ----------
-  var imgGrachan = new Image(), imgGraime = new Image();
+  var imgGrachan = new Image(), imgGraime = new Image(), imgArm = new Image();
   imgGrachan.src = IMG.grachan;
   imgGraime.src = IMG.graime;
+  if (IMG.arm) imgArm.src = IMG.arm;
+  var imgWeapons = {};
+  WEAPONS.forEach(function (w) {
+    var im = new Image();
+    if (IMG['weapon_' + w.id]) im.src = IMG['weapon_' + w.id];
+    imgWeapons[w.id] = im;
+  });
   var tintCache = {};
   function tinted(img, color) {
     if (!color) return img;
@@ -596,7 +609,7 @@
       if (!btn) return;
       var w = c.stats.weapon;
       var ratio = c.skillCd > 0 ? Math.min(1, c.skillCd / w.recast) : 0;
-      btn.innerHTML = '<span class="ic">' + w.icon + '</span>' + (c.down ? 'ダウン' : c.skillCd > 0 ? Math.ceil(c.skillCd) + '秒' : 'スキル') +
+      btn.innerHTML = '<span class="ic">' + weaponImgTag(w, 30) + '</span>' + (c.down ? 'ダウン' : c.skillCd > 0 ? Math.ceil(c.skillCd) + '秒' : 'スキル') +
         '<div class="cd" style="height:' + Math.round(ratio * 100) + '%"></div>';
       btn.style.opacity = (c.down || c.skillCd > 0) ? '0.75' : '1';
     });
@@ -775,7 +788,7 @@
     var target = nearestEnemy(w.range, run.partyX) ||
       { x: run.partyX + 320, y: run.feetY, size: 56, dead: true };
     c.atkCd = w.interval;
-    c.swingT = 0.22;
+    c.swingT = 0.22; c.swingDur = 0.22;
     var dmg = c.stats.atk * dmgMul * (0.9 + Math.random() * 0.2);
     var sx = run.partyX + (isFront ? 34 : -30), sy = run.feetY - 52;
     if (w.kind === 'melee' || w.kind === 'smash') {
@@ -794,17 +807,20 @@
         ringFx(run.partyX + 70, run.feetY - 6, '#ffb340', 96, 0.3, 6);
       }
     } else if (w.kind === 'shot') {
+      // スターシューター: 水平にまっすぐ高速で飛ぶ
       burst(sx + 16, sy, '#ffd94d', 4, { shape: 'spark', speed: 240, up: 0, life: 0.18 });
-      var aimY = (target.y - target.size / 2 - sy) / Math.max(0.2, (target.x - sx) / 760);
-      run.projectiles.push({ x: sx, y: sy, vx: 760, vy: Math.max(-420, Math.min(420, aimY)), kind: 'star', dmg: dmg, life: 0.9 });
+      run.projectiles.push({ x: sx + 14, y: sy, vx: 840, vy: 0, kind: 'star', dmg: dmg, life: 0.85, grav: 0 });
     } else if (w.kind === 'spread') {
-      var baseAng = Math.atan2((target.y - target.size / 2) - sy, Math.max(60, target.x - sx));
-      [-0.22, 0, 0.22].forEach(function (a) {
-        run.projectiles.push({ x: sx, y: sy, vx: Math.cos(baseAng + a) * 520, vy: Math.sin(baseAng + a) * 520, kind: 'bubble', dmg: dmg, life: 1.1, knock: 55 });
+      // バブルブラスター: 前方3方向へ固定で放ち、泡はふわふわ浮き上がる
+      [-0.3, -0.05, 0.2].forEach(function (a) {
+        run.projectiles.push({ x: sx + 12, y: sy, vx: Math.cos(a) * 500, vy: Math.sin(a) * 500,
+          kind: 'bubble', dmg: dmg, life: 1.25, knock: 55, grav: -230, wobble: Math.random() * 6.28 });
       });
     } else if (w.kind === 'homing') {
+      // コメットロッド: 魔法らしく水平に、波打ちながら飛ぶ
       ringFx(sx, sy - 16, '#ffb340', 34, 0.3, 4);
-      run.projectiles.push({ x: sx, y: sy - 16, vx: 300, vy: -260, kind: 'comet', dmg: dmg, life: 2.2, target: target });
+      run.projectiles.push({ x: sx + 10, y: sy - 14, baseY: sy - 14, vx: 580, vy: 0,
+        kind: 'comet', dmg: dmg, life: 1.6, grav: 0, age: 0, waveAmp: 30, waveFreq: 9 });
     }
   }
 
@@ -812,7 +828,7 @@
     if (!run || run.over || c.down || c.skillCd > 0) return;
     var w = c.stats.weapon;
     c.skillCd = w.recast;
-    c.swingT = 0.4;
+    c.swingT = 0.4; c.swingDur = 0.4;
     SFX.skill();
     toast(w.icon + ' ' + w.skill + '！');
     var dmg = c.stats.atk;
@@ -996,19 +1012,19 @@
     run.projectiles.forEach(function (p) {
       if (p.delay > 0) { p.delay -= dt; return; }
       p.life -= dt;
-      if (p.kind === 'comet' && (!p.target || p.target.dead)) {
-        p.target = nearestEnemy(560, p.x - 60); // 途中で敵を見つけたら追尾し始める
+      p.age = (p.age || 0) + dt;
+      if (p.grav) p.vy += p.grav * dt;
+      if (p.kind === 'bubble' || p.kind === 'bigbubble') {
+        p.vx *= Math.max(0, 1 - 0.55 * dt); // 泡は空気抵抗で減速
+        p.x += Math.sin(run.t * 7 + (p.wobble || 0)) * 26 * dt;
       }
-      if (p.kind === 'comet' && p.target && !p.target.dead) {
-        var tx = p.target.x, ty = p.target.y - p.target.size / 2;
-        var ang = Math.atan2(ty - p.y, tx - p.x);
-        var cur = Math.atan2(p.vy, p.vx);
-        var diff = ((ang - cur + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
-        cur += Math.max(-5.2 * dt, Math.min(5.2 * dt, diff));
-        var spd = 560;
-        p.vx = Math.cos(cur) * spd; p.vy = Math.sin(cur) * spd;
+      p.x += p.vx * dt;
+      if (p.kind === 'comet' && p.baseY !== undefined) {
+        p.baseY += (run.feetY - 66 - p.baseY) * 0.7 * dt; // 高さはゆるやかに体に追従
+        p.y = p.baseY + Math.sin(p.age * p.waveFreq) * p.waveAmp;
+      } else {
+        p.y += p.vy * dt;
       }
-      p.x += p.vx * dt; p.y += p.vy * dt;
       // 軌跡
       var trailColor = p.kind === 'star' ? '#ffd94d' : p.kind === 'bubble' || p.kind === 'bigbubble'
         ? '#bfe9ff' : '#ffb340';
@@ -1236,12 +1252,51 @@
         var iw = size * 0.74, ih = size;
         ctx.drawImage(img, -iw / 2, -ih, iw, ih);
       }
-      // 武器
+      // 腕＋武器（振りに合わせて腕ごと動く）
       if (!c.down) {
-        ctx.font = (isFront ? 30 : 26) + 'px sans-serif';
-        ctx.textAlign = 'center';
-        var swing = c.swingT > 0 ? Math.sin((0.22 - c.swingT) / 0.22 * Math.PI) * 16 : 0;
-        ctx.fillText(c.stats.weapon.icon, size * 0.42 + swing, -size * 0.42);
+        var wpn = c.stats.weapon;
+        var isGun = wpn.kind === 'shot' || wpn.kind === 'spread' || wpn.kind === 'homing';
+        var prog = c.swingT > 0 ? 1 - c.swingT / (c.swingDur || 0.22) : -1;
+        var armAng;
+        if (prog >= 0) {
+          if (isGun) {
+            armAng = 0.28 - Math.sin(prog * Math.PI) * 0.34; // 反動で跳ね上がる
+          } else {
+            var ease = prog < 0.35 ? prog / 0.35 * 0.25 : 0.25 + (prog - 0.35) / 0.65 * 0.75;
+            armAng = -0.62 + ease * 1.78; // 振りかぶって振り下ろす
+          }
+        } else {
+          armAng = (isGun ? 0.28 : 0.72) + Math.sin(run.t * 11 + idx * 2) * 0.07;
+        }
+        var shX = size * 0.18, shY = -size * 0.44;
+        var armLen = size * 0.4;
+        // 腕画像（肩→手が右上方向を向いた絵を回転させる）
+        if (imgArm.complete && imgArm.naturalWidth) {
+          ctx.save();
+          ctx.translate(shX, shY);
+          ctx.rotate(armAng);
+          var aw = armLen * 1.5, ah = aw * imgArm.naturalHeight / imgArm.naturalWidth;
+          ctx.drawImage(imgArm, -aw * 0.16, -ah * 0.82, aw, ah);
+          ctx.restore();
+        }
+        // 手の位置に武器
+        var handAng = armAng - 0.78; // 腕画像の手方向（右上）との差分
+        var handX = shX + Math.cos(handAng) * armLen;
+        var handY = shY + Math.sin(handAng) * armLen;
+        var wimg = imgWeapons[wpn.id];
+        if (wimg && wimg.complete && wimg.naturalWidth) {
+          var wsize = size * (wpn.kind === 'smash' ? 0.86 : wpn.kind === 'melee' || wpn.kind === 'homing' ? 0.8 : 0.66);
+          var ww = wsize, wh = wsize * wimg.naturalHeight / wimg.naturalWidth;
+          ctx.save();
+          ctx.translate(handX, handY);
+          ctx.rotate(isGun ? armAng - 0.28 : armAng - 0.35);
+          ctx.drawImage(wimg, -ww * 0.32, -wh * 0.62, ww, wh);
+          ctx.restore();
+        } else {
+          ctx.font = (isFront ? 30 : 26) + 'px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(wpn.icon, handX + 10, handY);
+        }
       }
       ctx.restore();
       // 名前
