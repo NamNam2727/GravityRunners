@@ -159,7 +159,25 @@
   var cloudSaveBlocked = false; // 起動時にクラウドが読めず白紙で始めた時は上書き防止で保存しない
   function cloudSave() {
     // GRAVITY外ではクラウド保存しない。呼ぶのはゲームリザルト時とガチャ時のみ（回数節約）。
-    if (!me.inGravity || !me.uid || cloudSaveBlocked) return Promise.resolve(false);
+    if (!me.inGravity || !me.uid) return Promise.resolve(false);
+    if (cloudSaveBlocked) {
+      // 保存のタイミングでもう一度読み直し、読めたら前のデータへ今回分を加算して保存する
+      return cloudLoad().then(function (cloud) {
+        if (cloud === 'error') return false; // まだ読めない。次回起動時の加算に回す
+        if (cloud) {
+          cloud.coins += save.coins;
+          cloud.gems += save.gems;
+          cloud.best = Math.max(cloud.best, save.best);
+          cloud.mergePending = false;
+          save = cloud;
+          toast('前のデータに今回分を加算したよ');
+        }
+        cloudSaveBlocked = false;
+        save.mergePending = false;
+        localSave();
+        return cloudSave();
+      });
+    }
     save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
     return fetch(API + '/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
