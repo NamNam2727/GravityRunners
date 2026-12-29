@@ -929,9 +929,10 @@
                 var lv = weaponLvOf(isPassive ? save.passiveLv : save.weaponLv, item.id);
                 var eq = isPassive ? save.equip.passives.indexOf(item.id) >= 0 : save.equip.weapon === item.id;
                 return '<button class="gr-nameitem' + (item.id === selId ? ' sel' : '') + '" data-sel="' + item.id + '">' +
-                  '<span class="nic">' + (isPassive ? item.icon : weaponImgTag(item, 28)) + '</span>' +
+                  '<span class="nic" style="position:relative">' + (isPassive ? item.icon : weaponImgTag(item, 28)) +
+                  (eq ? '<span style="position:absolute;right:-6px;bottom:-4px;background:#ffd94d;color:#5a3b00;font-weight:900;font-size:11px;line-height:1;border-radius:5px;padding:2px 5px;box-shadow:0 1px 4px rgba(0,0,0,.4)">E</span>' : '') +
+                  '</span>' +
                   esc(item.name) + (lv > 1 ? ' <b>Lv.' + lv + '</b>' : '') +
-                  (eq ? '<span style="margin-left:auto;flex:none;background:#ffd94d;color:#5a3b00;font-weight:900;font-size:12px;border-radius:6px;padding:2px 7px">E</span>' : '') +
                   '</button>';
               }).join('') +
             '</div>' +
