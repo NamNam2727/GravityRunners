@@ -579,7 +579,7 @@
     if (!el) return;
     el.textContent = msg; el.style.opacity = '1';
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.style.opacity = '0'; }, 1800);
+    toastTimer = setTimeout(function () { el.style.opacity = '0'; }, Math.max(1800, msg.length * 110));
   }
 
   // ---------- ホーム / メニュー共通 ----------
