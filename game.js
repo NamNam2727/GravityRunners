@@ -2733,6 +2733,23 @@
         }
       }
       updateLinkBtn();
+      var refresh = Promise.resolve();
+      if (me.linked) {
+        refresh = fetch(API + '/gravity?path=' + encodeURIComponent('/gravity/h5/user/userInfoCenter') +
+          '&a=' + encodeURIComponent(me.uid))
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            var d = j && j.data;
+            if (d) {
+              if (d.name) me.name = d.name;
+              if (d.portrait) me.portrait = d.portrait;
+              var fr = d.portrait_frame;
+              if (typeof fr === 'string' && fr) me.frame = fr;
+              updateLinkBtn();
+            }
+          }).catch(function () {});
+      }
+      return refresh.then(function () {
       return Promise.all([cacheLoad(), cloudLoad()]).then(function (pair) {
         var local = pair[0] || localLoad();
         var cloud = pair[1] === 'error' ? null : pair[1];
@@ -2779,7 +2796,14 @@
           }, 600);
         }
         save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
+        // GRAVITY内ログインが確認できたら、クラウドのplatform印をgravityへ更新する
+        if (me.inGravity && cloud && cloud.platform && cloud.platform !== 'gravity') {
+          save.platform = 'gravity';
+          localSave();
+          cloudSave();
+        }
         return claimUseReward().then(function () { return loadPlayers(); });
+      });
       });
     }).then(function () {
       resolvePartner();
