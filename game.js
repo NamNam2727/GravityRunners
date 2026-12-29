@@ -377,6 +377,8 @@
     '.gr-gacha-banner[data-gbanner="weapon"]{transform:translate(calc(-50% - 62vw),-50%) scale(.82)}',
     '.gr-gacha-banner[data-gbanner="passive"]{transform:translate(calc(-50% + 62vw),-50%) scale(.82)}',
     '.gr-gacha-banner.active{transform:translate(-50%,-50%) scale(1);opacity:1}',
+    '.gr-gacha-banner.peek-left{transform:translate(calc(-50% - 62vw),-50%) scale(.82)}',
+    '.gr-gacha-banner.peek-right{transform:translate(calc(-50% + 62vw),-50%) scale(.82)}',
     '.gr-gacha-frame{position:absolute;inset:0;border-radius:26px;background:radial-gradient(ellipse at 50% 42%,rgba(190,220,255,.95) 0%,rgba(110,160,255,.85) 45%,rgba(70,90,230,.9) 100%);border:3px solid rgba(230,245,255,.95);box-shadow:0 0 46px rgba(150,195,255,.85),inset 0 0 44px rgba(255,255,255,.5)}',
     '#gr-gacha-list{position:fixed;inset:0;z-index:66;display:none;background:rgba(8,10,30,.66)}',
     '#gr-gacha-list.on{display:block}',
@@ -973,7 +975,9 @@
           '<span data-gtab="passive" style="cursor:pointer;' + (!isW ? 'color:#ffd94d;text-shadow:0 0 12px rgba(255,217,77,.8)' : 'opacity:.55') + '">パッシブ</span>' +
         '</div>' +
         '<div id="gr-gacha-stage">' +
-          gachaBannerHtml('weapon', isW) + gachaBannerHtml('passive', !isW) +
+          gachaBannerHtml(isW ? 'passive' : 'weapon', false).replace('gr-gacha-banner', 'gr-gacha-banner peek-left') +
+          gachaBannerHtml(gachaKind, true) +
+          gachaBannerHtml(isW ? 'passive' : 'weapon', false).replace('gr-gacha-banner', 'gr-gacha-banner peek-right') +
         '</div>' +
         '<div style="text-align:center;font-size:12px;opacity:.85;margin:2px 0 8px">← スライドで切り替え →　ダブったら強化されるよ</div>' +
         '<div style="display:flex;gap:12px">' +
