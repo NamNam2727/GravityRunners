@@ -871,17 +871,17 @@
     } else if (w.kind === 'shot') {
       // スターシューター: 水平にまっすぐ高速で飛ぶ
       burst(sx + 16, sy, '#ffd94d', 4, { shape: 'spark', speed: 240, up: 0, life: 0.18 });
-      run.projectiles.push({ x: sx + 14, y: sy, vx: 840, vy: 0, kind: 'star', dmg: dmg, life: 0.85, grav: 0, crit: crit });
+      run.projectiles.push({ x: sx + 14, y: sy, vx: 620 + (run.speed || 175), vy: 0, kind: 'star', dmg: dmg, life: 0.85, grav: 0, crit: crit });
     } else if (w.kind === 'spread') {
       // バブルブラスター: 前方3方向へ固定で放ち、泡はふわふわ浮き上がる
-      [-0.3, -0.05, 0.2].forEach(function (a) {
-        run.projectiles.push({ x: sx + 12, y: sy, vx: Math.cos(a) * 500, vy: Math.sin(a) * 500,
-          kind: 'bubble', dmg: dmg, life: 1.25, knock: 55, grav: -230, wobble: Math.random() * 6.28, crit: crit });
+      [-0.16, 0, 0.16].forEach(function (a) {
+        run.projectiles.push({ x: sx + 12, y: sy, vx: Math.cos(a) * 430 + (run.speed || 175), vy: Math.sin(a) * 430,
+          kind: 'bubble', dmg: dmg, life: 1.25, knock: 55, grav: -55, wobble: Math.random() * 6.28, crit: crit });
       });
     } else if (w.kind === 'homing') {
       // コメットロッド: 魔法らしく水平に、波打ちながら飛ぶ
       ringFx(sx, sy - 16, '#ffb340', 34, 0.3, 4);
-      run.projectiles.push({ x: sx + 10, y: sy - 14, baseY: sy - 14, vx: 580, vy: 0,
+      run.projectiles.push({ x: sx + 10, y: sy - 14, baseY: sy - 14, vx: 420 + (run.speed || 175), vy: 0,
         kind: 'comet', dmg: dmg, life: 1.6, grav: 0, age: 0, waveAmp: 30, waveFreq: 9, crit: crit });
     }
   }
@@ -905,7 +905,7 @@
     } else if (w.id === 'star_shooter') {
       for (var i = 0; i < 8; i++) {
         run.projectiles.push({ x: run.partyX + 34, y: run.feetY - 52 + (i % 3 - 1) * 14,
-          vx: 820, vy: (i % 3 - 1) * 40, kind: 'star', dmg: dmg * 0.9, life: 0.9, delay: i * 0.07 });
+          vx: 620 + (run.speed || 175), vy: (i % 3 - 1) * 40, kind: 'star', dmg: dmg * 0.9, life: 0.9, delay: i * 0.07 });
       }
     } else if (w.id === 'gravity_hammer') {
       run.enemies.slice().forEach(function (e) {
@@ -923,7 +923,7 @@
           vx: -60, vy: 520, kind: 'meteor', dmg: dmg * 1.5, life: 1.6, delay: j * 0.09, aoe: 90 });
       }
     } else if (w.id === 'bubble_blaster') {
-      run.projectiles.push({ x: run.partyX + 40, y: run.feetY - 70, vx: 330, vy: -30,
+      run.projectiles.push({ x: run.partyX + 40, y: run.feetY - 70, vx: 300 + (run.speed || 175), vy: -30,
         kind: 'bigbubble', dmg: dmg * 2.2, life: 2.4, knock: 150, aoe: 120, slow: 3 });
     }
     updateSkillButtons();
@@ -990,7 +990,8 @@
   function update(dt) {
     run.t += dt;
     var distM = run.partyX / 50;
-    var speed = Math.min(430, 255 + distM * 0.16);
+    var speed = Math.min(460, 175 + distM * 0.32);
+    run.speed = speed;
     run.partyX += speed * dt;
     genTerrain();
 
@@ -1101,7 +1102,7 @@
       p.age = (p.age || 0) + dt;
       if (p.grav) p.vy += p.grav * dt;
       if (p.kind === 'bubble' || p.kind === 'bigbubble') {
-        p.vx *= Math.max(0, 1 - 0.55 * dt); // 泡は空気抵抗で減速
+        p.vx *= Math.max(0, 1 - 0.18 * dt); // 泡は少しだけ減速
         p.x += Math.sin(run.t * 7 + (p.wobble || 0)) * 26 * dt;
       }
       p.x += p.vx * dt;
