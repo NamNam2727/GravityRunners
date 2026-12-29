@@ -336,6 +336,7 @@
     '.gr-equipbottom{flex:1;display:flex;gap:12px;min-height:0;margin-top:8px}',
     '.gr-equipbottom .gr-chardesc{flex:0 0 42%;overflow-y:auto}',
     '.gr-nameitem .nic{display:inline-block;width:30px;text-align:center;vertical-align:middle;margin-right:4px}',
+    '#gr-sound{position:fixed;top:calc(var(--gr-top,98px) + 8px);right:12px;z-index:60;width:48px;height:48px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(20,24,60,.72);color:#fff;font-size:20px;cursor:pointer}',
     '.gr-bottomnav{display:flex;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:rgba(16,22,52,.92);border-top:2px solid rgba(255,255,255,.2)}',
     '.gr-navbtn{flex:1;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:14px;padding:8px 2px;font-weight:900;font-size:12px;cursor:pointer;font-family:inherit}',
     '.gr-navbtn .ic{display:block;font-size:20px;line-height:1.15}',
@@ -436,11 +437,16 @@
           '<div class="gr-toast" id="gr-toast"></div>' +
         '</div>' +
         '<div class="gr-screen" id="gr-result"></div>' +
+        '<button id="gr-sound" aria-label="音のON/OFF">🔊</button>' +
       '</div>';
     ['home', 'equip', 'enhance', 'gacha', 'prep', 'friends', 'run', 'result'].forEach(function (n) {
       screens[n] = document.getElementById('gr-' + n);
     });
     adjustLayout();
+    document.getElementById('gr-sound').onclick = function () {
+      soundOn = !soundOn;
+      this.textContent = soundOn ? '🔊' : '🔇';
+    };
   }
   function adjustLayout() {
     document.documentElement.style.setProperty('--gr-top', topExclusion() + 'px');
@@ -733,12 +739,10 @@
             '<div class="gr-sidehead">相棒</div>' +
             '<div class="gr-equiprow">' + portraitImg(partner) +
               '<span>' + esc(partner.name) + '<br><small style="opacity:.8">Lv.' + partner.level + '</small></span></div>' +
-            '<button class="gr-mini ghost" id="gr-sound" style="align-self:flex-start;margin-top:6px">' + (soundOn ? '🔊 音ON' : '🔇 音OFF') + '</button>' +
           '</div>' +
         '</div>' +
       '</div>' + navHtml('');
     bindNav(screens.home);
-    document.getElementById('gr-sound').onclick = function () { soundOn = !soundOn; renderHome(); };
     show('home');
     startPreview(save.equip.weapon, false, 'home');
   }
@@ -1086,7 +1090,7 @@
               makeRunner(partner, false)],
       segments: [], enemies: [], projectiles: [], particles: [], texts: [], pickups: [], spikes: [], effects: [],
       genX: -200, spawnT: 1.2, coinT: 2, bossAt: 500, boss: null,
-      kills: 0, coinsGot: 0, gemsGot: 0, over: false, lastTs: 0
+      kills: 0, coinsGot: 0, gemsGot: 0, over: false, lastTs: 0, tutorial: 0, startX: 0
     };
     run.groundY = run.H * 0.76;
     run.feetY = run.groundY;
@@ -1097,7 +1101,6 @@
     resizeCanvas();
     buildHud();
     show('run');
-    toast('タップでジャンプ！');
     requestAnimationFrame(runLoop);
   }
   function resizeCanvas() {
@@ -1116,6 +1119,7 @@
     }).join('');
     updateSkillButtons();
   }
+  function distMNow() { return Math.max(0, (run.partyX - run.startX) / 50); }
   function frontChar() { return run.chars[run.front]; }
   function backChar() { return run.chars[1 - run.front]; }
   function updateSkillButtons() {
@@ -1134,8 +1138,14 @@
   // 地形生成
   function genTerrain() {
     while (run.genX < run.partyX + run.W + 600) {
+      if (run.tutorial < 3) {
+        // スタート前はフラットで敵も何もない場所を走り続ける
+        run.segments.push({ x: run.genX, w: 700, y: run.groundY });
+        run.genX += 700;
+        continue;
+      }
       var r = Math.random();
-      var distM = run.genX / 50;
+      var distM = (run.genX - run.startX) / 50;
       if (r < 0.16 && distM > 60) {
         // 穴（足場が途切れる）
         var gap = 110 + Math.random() * 90;
@@ -1167,7 +1177,7 @@
     run.spikes = run.spikes.filter(function (s) { return s.x > run.partyX - 400; });
   }
   function maybeSpikes(x, w) {
-    if (run.genX / 50 < 80) return;
+    if ((run.genX - run.startX) / 50 < 80) return;
     if (Math.random() < 0.4) {
       var sx = x + 180 + Math.random() * Math.max(60, w - 360);
       var n = 2 + Math.floor(Math.random() * 3);
@@ -1417,6 +1427,8 @@
     var f = frontChar();
     if (f.jumps <= 0 || f.down) return;
     var second = f.jumps === 1;
+    if (run.tutorial === 0 && !second) run.tutorial = 1;
+    else if (run.tutorial === 1 && second) run.tutorial = 2;
     doJump(f, second);
     SFX.jump();
     // 後衛は同時ではなく、前衛が跳んだ同じ地点に来たら跳ぶ
@@ -1444,7 +1456,7 @@
 
   function update(dt) {
     run.t += dt;
-    var distM = run.partyX / 50;
+    var distM = distMNow();
     var speed = Math.min(460, 175 + distM * 0.32);
     run.speed = speed;
     run.partyX += speed * dt;
@@ -1480,8 +1492,16 @@
     run.grounded = frontChar().grounded;
     run.jumps = frontChar().jumps;
     if (fell) { endRun('落っこちた…'); return; }
+    if (run.tutorial === 1 && frontChar().grounded) run.tutorial = 0;
+    if (run.tutorial === 2 && frontChar().grounded) {
+      run.tutorial = 3;
+      run.startX = run.partyX;
+      run.spawnT = 1.2; run.coinT = 2;
+      toast('スタート！');
+    }
 
-    // スポーン
+    // スポーン（スタート前は出さない）
+    if (run.tutorial >= 3) {
     run.spawnT -= dt;
     if (run.spawnT <= 0) {
       spawnEnemy();
@@ -1495,6 +1515,7 @@
       var cx = run.partyX + run.W + 80, cy = run.groundY - 70 - Math.random() * 130;
       for (var i = 0; i < 5; i++) run.pickups.push({ x: cx + i * 42, y: cy, kind: 'coin', taken: false });
       if (Math.random() < 0.14) run.pickups.push({ x: cx + 84, y: cy - 46, kind: 'gem', taken: false });
+    }
     }
 
     // キャラ
@@ -1653,7 +1674,7 @@
   }
 
   function updateHud() {
-    var dist = Math.floor(run.partyX / 50);
+    var dist = Math.floor(distMNow());
     document.getElementById('gr-dist').textContent = dist + 'm';
     document.getElementById('gr-coins').innerHTML = currencyTag('point', 20) + ' ' + run.coinsGot +
       (run.gemsGot ? '　' + currencyTag('hoshi', 20) + ' ' + run.gemsGot : '');
@@ -1956,6 +1977,16 @@
     });
     ctx.globalAlpha = 1;
     ctx.restore();
+    if (run.tutorial < 3) {
+      ctx.fillStyle = 'rgba(38,40,52,0.45)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#fff';
+      ctx.font = '900 30px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 8;
+      ctx.fillText(run.tutorial === 0 ? 'タップでジャンプ' : '2回タップで2段ジャンプ', W / 2, H * 0.42);
+      ctx.shadowBlur = 0;
+    }
     // 被弾・撃破フラッシュ
     if (run.hurtFlash > 0) {
       var hg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.72);
@@ -1985,7 +2016,7 @@
   function endRun(reason) {
     if (!run || run.over) return;
     run.over = true;
-    var dist = Math.floor(run.partyX / 50);
+    var dist = Math.floor(distMNow());
     var expGain = Math.round(dist / 8 + run.kills * 3);
     save.coins += run.coinsGot;
     save.gems += run.gemsGot;
