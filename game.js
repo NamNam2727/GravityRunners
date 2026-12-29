@@ -1,0 +1,1295 @@
+// =========================================================
+// GRAVITY×RUNNERS
+// 2人パーティーで自動で走り続けるランゲーム。
+// 操作: タップでジャンプ / 攻撃はオート / スキルと前衛・後衛の
+// 入れ替えだけ手動（スキルにはリキャスト時間あり）。
+// 自キャラ1人 + クラウド上の他ユーザーのキャラ1人を相棒にする。
+// 保存: ローカルは適宜、クラウドは1ゲーム終了時に自動保存。
+// タイムスタンプ比較でクラウドとローカルの新しい方を採用する。
+// GRAVITY外ではクラウド保存せずローカルのみ。
+// スコア（到達距離m）はリザルト表示時点で1回だけ親へ送る。
+// =========================================================
+(function () {
+  'use strict';
+
+  var BASE = window.__GR_BASE__ || '';
+  var IMG = window.__GR_IMG__ || { grachan: BASE + 'assets/grachan.png', graime: BASE + 'assets/graime.png' };
+  var API = 'https://game-save-api.namnam2727.workers.dev';
+  var CLOUD_PREFIX = 'grunners:';
+  var LOCAL_KEY = 'gravityRunnersSaveV1';
+
+  // ---------- 装備データ（職業はなく、装備で攻撃方法が変わる） ----------
+  var WEAPONS = [
+    { id: 'star_blade',     icon: '⚔️', name: 'ほしくずブレード',   price: 0,    interval: 0.55, dmg: 13, range: 105, kind: 'melee',
+      desc: '近くの敵を弧を描いて斬る。', skill: 'スピンスラッシュ', skillDesc: '周囲の敵をまとめて斬る', recast: 8 },
+    { id: 'star_shooter',   icon: '🔫', name: 'スターシューター',   price: 300,  interval: 0.42, dmg: 9,  range: 460, kind: 'shot',
+      desc: '星弾をまっすぐ高速連射する。', skill: 'バーストショット', skillDesc: '星弾を一気に8連射', recast: 10 },
+    { id: 'gravity_hammer', icon: '🔨', name: 'グラビティハンマー', price: 800,  interval: 0.95, dmg: 27, range: 130, kind: 'smash',
+      desc: '遅いが重い一撃で地面ごと叩く。', skill: 'グラビティプレス', skillDesc: '重力で画面内の敵を押し潰し鈍らせる', recast: 12 },
+    { id: 'comet_rod',      icon: '☄️', name: 'コメットロッド',     price: 1500, interval: 0.8,  dmg: 17, range: 520, kind: 'homing',
+      desc: '敵を追いかける彗星を放つ。', skill: 'メテオシャワー', skillDesc: '流星を降らせて全体攻撃', recast: 14 },
+    { id: 'bubble_blaster', icon: '🫧', name: 'バブルブラスター',   price: 2400, interval: 0.7,  dmg: 8,  range: 420, kind: 'spread',
+      desc: '3方向に泡を飛ばして押し返す。', skill: 'ジャイアントバブル', skillDesc: '巨大な泡で敵を包んで押し流す', recast: 11 }
+  ];
+  var ARMORS = [
+    { id: 'normal_suit',  icon: '🧑‍🚀', name: 'ノーマルスーツ',     price: 0,    hp: 0,   def: 0, color: '#f5c98b', desc: 'いつもの宇宙服。' },
+    { id: 'armor_suit',   icon: '🛡️', name: 'アーマースーツ',     price: 400,  hp: 45,  def: 2, color: '#7fb2e5', desc: '体力+45、受けるダメージ-2。' },
+    { id: 'mithril_suit', icon: '✨', name: 'ミスリルスーツ',     price: 1200, hp: 95,  def: 4, color: '#b8f0e0', desc: '体力+95、受けるダメージ-4。' },
+    { id: 'gravity_suit', icon: '🌌', name: 'グラビティスーツ',   price: 2600, hp: 170, def: 7, color: '#c9a7eb', desc: '体力+170、受けるダメージ-7。' }
+  ];
+  var ACCESSORIES = [
+    { id: 'star_badge',   icon: '⭐', name: 'ほしくずバッジ',   price: 0,    desc: '攻撃力+10%。', atkMul: 1.10 },
+    { id: 'jet_boots',    icon: '🚀', name: 'ジェットブーツ',   price: 500,  desc: 'ジャンプが少し高くなる。', jumpMul: 1.15 },
+    { id: 'regen_ring',   icon: '💚', name: 'リジェネリング',   price: 900,  desc: '後衛での回復が2倍になる。', regenMul: 2.0 },
+    { id: 'coin_magnet',  icon: '🧲', name: 'コインマグネット', price: 1400, desc: 'コインを吸い寄せ、獲得量+50%。', coinMul: 1.5, magnet: true }
+  ];
+  function findById(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return list[0]; }
+
+  // ---------- 状態 ----------
+  var me = { uid: null, name: 'ゲストグラちゃん', portrait: '', inGravity: false };
+  var save = null;
+  var players = [];        // クラウド上の他ユーザー一覧
+  var playersLoaded = false;
+  var partner = null;      // 選択中の相棒データ {uid,name,portrait,level,equip}
+  var soundOn = true;
+
+  function defaultSave() {
+    return {
+      v: 1, updatedAt: 0, name: me.name, portrait: me.portrait,
+      level: 1, exp: 0, coins: 0, gems: 0, best: 0,
+      owned: { weapon: ['star_blade'], armor: ['normal_suit'], accessory: ['star_badge'] },
+      equip: { weapon: 'star_blade', armor: 'normal_suit', accessory: 'star_badge' },
+      follow: [], partnerUid: null
+    };
+  }
+  function sanitizeSave(d) {
+    var s = defaultSave();
+    if (!d || typeof d !== 'object') return s;
+    s.updatedAt = +d.updatedAt || 0;
+    s.name = typeof d.name === 'string' && d.name ? d.name : s.name;
+    s.portrait = typeof d.portrait === 'string' ? d.portrait : '';
+    s.level = Math.max(1, Math.min(999, +d.level || 1));
+    s.exp = Math.max(0, +d.exp || 0);
+    s.coins = Math.max(0, Math.floor(+d.coins || 0));
+    s.gems = Math.max(0, Math.floor(+d.gems || 0));
+    s.best = Math.max(0, Math.floor(+d.best || 0));
+    if (d.owned) {
+      ['weapon', 'armor', 'accessory'].forEach(function (k) {
+        if (Array.isArray(d.owned[k]) && d.owned[k].length) s.owned[k] = d.owned[k].filter(function (x) { return typeof x === 'string'; });
+      });
+    }
+    if (d.equip) {
+      ['weapon', 'armor', 'accessory'].forEach(function (k) {
+        if (typeof d.equip[k] === 'string') s.equip[k] = d.equip[k];
+      });
+    }
+    if (Array.isArray(d.follow)) s.follow = d.follow.filter(function (x) { return typeof x === 'string'; }).slice(0, 200);
+    s.partnerUid = typeof d.partnerUid === 'string' ? d.partnerUid : null;
+    return s;
+  }
+
+  // ---------- 保存 ----------
+  function localLoad() {
+    try {
+      var raw = localStorage.getItem(LOCAL_KEY + (me.uid ? ':' + me.uid : ''));
+      if (raw) return sanitizeSave(JSON.parse(raw));
+    } catch (e) { /* 読めなければ新規 */ }
+    return null;
+  }
+  function localSave() {
+    save.updatedAt = Date.now();
+    save.name = me.name; save.portrait = me.portrait;
+    try { localStorage.setItem(LOCAL_KEY + (me.uid ? ':' + me.uid : ''), JSON.stringify(save)); } catch (e) { /* 保存できなくても遊べる */ }
+  }
+  function cloudSave() {
+    // GRAVITY外ではクラウド保存しない。呼ぶのは1ゲーム終了時のみ。
+    if (!me.inGravity || !me.uid) return Promise.resolve(false);
+    save.name = me.name; save.portrait = me.portrait;
+    return fetch(API + '/save', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: CLOUD_PREFIX + me.uid, data: save })
+    }).then(function (r) { return r.json(); })
+      .then(function (j) { return !!(j && j.ok); })
+      .catch(function () { return false; });
+  }
+  function cloudLoad() {
+    if (!me.inGravity || !me.uid) return Promise.resolve(null);
+    return fetch(API + '/load?userId=' + encodeURIComponent(CLOUD_PREFIX + me.uid))
+      .then(function (r) { return r.json(); })
+      .then(function (j) { return (j && j.ok && j.data) ? sanitizeSave(j.data) : null; })
+      .catch(function () { return null; });
+  }
+  function loadPlayers() {
+    return fetch(API + '/list?prefix=' + encodeURIComponent(CLOUD_PREFIX) + '&limit=100')
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        playersLoaded = true;
+        if (!j || !j.ok || !Array.isArray(j.items)) { players = []; return players; }
+        players = j.items.map(function (it) {
+          var uid = String(it.userId).slice(CLOUD_PREFIX.length);
+          var d = sanitizeSave(it.data);
+          return { uid: uid, name: d.name, portrait: d.portrait, level: d.level, best: d.best,
+                   equip: d.equip, follow: d.follow, updatedAt: d.updatedAt };
+        }).filter(function (p) { return p.uid && p.uid !== me.uid; });
+        return players;
+      })
+      .catch(function () { playersLoaded = true; players = []; return players; });
+  }
+
+  // ---------- GRAVITY SDK（ユーザー情報の取得だけに使う） ----------
+  function fetchMyInfo() {
+    return new Promise(function (resolve) {
+      if (!window.AgentSDK || !window.AgentSDK.user || !window.AgentSDK.user.getMyUserInfo) return resolve(false);
+      var done = false;
+      var timer = setTimeout(function () { if (!done) { done = true; resolve(false); } }, 3000);
+      try {
+        window.AgentSDK.user.getMyUserInfo().then(function (result) {
+          if (done) return; done = true; clearTimeout(timer);
+          if (result && result.errno === 0 && result.data && result.data.user_id !== undefined) {
+            me.uid = String(result.data.user_id);
+            me.name = result.data.name || 'グラちゃん';
+            me.portrait = result.data.portrait || '';
+            me.inGravity = true;
+            resolve(true);
+          } else resolve(false);
+        }).catch(function () { if (!done) { done = true; clearTimeout(timer); resolve(false); } });
+      } catch (e) { clearTimeout(timer); resolve(false); }
+    });
+  }
+
+  // ---------- プロフィールを開く（Fall_Grasの方式） ----------
+  function openProfile(uid) {
+    if (me.inGravity) {
+      var paramObj = { uid: Number(uid), selectedIndex: 0, web_url: 'https://www.gravity.place/user/' + uid, s: 'web', b: 'user' };
+      var innerUrl = 'usercenter?0=' + encodeURIComponent(JSON.stringify(paramObj));
+      var deepLink = 'slme://internal?type=5&ani=1&url=' + encodeURIComponent(innerUrl);
+      try { window.top.location.href = deepLink; }
+      catch (e) {
+        var i = document.createElement('iframe');
+        i.style.cssText = 'position:absolute;width:0;height:0;opacity:0';
+        i.src = deepLink; document.body.appendChild(i);
+        setTimeout(function () { i.remove(); }, 5000);
+      }
+    } else {
+      window.open('https://www.gravity.place/user/' + uid, '_blank');
+    }
+  }
+
+  // ---------- 音（WebAudio合成） ----------
+  var audioCtx = null;
+  function beep(freq, dur, type, vol, slideTo) {
+    if (!soundOn) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = type || 'square'; o.frequency.value = freq;
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + dur);
+      g.gain.setValueAtTime(vol || 0.05, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    } catch (e) { /* 音が出なくても遊べる */ }
+  }
+  var SFX = {
+    jump: function () { beep(420, 0.14, 'square', 0.04, 760); },
+    hit: function () { beep(180, 0.07, 'sawtooth', 0.035, 90); },
+    kill: function () { beep(660, 0.12, 'square', 0.045, 990); },
+    coin: function () { beep(1180, 0.09, 'sine', 0.05, 1560); },
+    gem: function () { beep(880, 0.16, 'sine', 0.06, 1760); },
+    hurt: function () { beep(220, 0.18, 'sawtooth', 0.06, 110); },
+    skill: function () { beep(520, 0.25, 'triangle', 0.07, 1240); },
+    swap: function () { beep(740, 0.1, 'sine', 0.045, 520); },
+    result: function () { [523, 659, 784, 1046].forEach(function (f, i) { setTimeout(function () { beep(f, 0.22, 'triangle', 0.06); }, i * 130); }); }
+  };
+
+  // ---------- レイアウト ----------
+  function topExclusion() { return window.innerHeight >= 812 ? 98 : 74; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  var app, screens = {};
+  var CSS = [
+    '*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}',
+    '#gr-root{position:fixed;inset:0;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;color:#fff;overflow:hidden;background:linear-gradient(180deg,#141b3d 0%,#27356e 55%,#3a4a8f 100%)}',
+    '.gr-screen{position:absolute;inset:0;display:none;flex-direction:column}',
+    '.gr-screen.on{display:flex}',
+    '.gr-pad{padding:calc(var(--gr-top) + 10px) 16px 16px;flex:1;display:flex;flex-direction:column;min-height:0}',
+    '.gr-title{font-size:34px;font-weight:900;text-align:center;letter-spacing:1px;text-shadow:0 3px 0 #1b2450,0 6px 14px rgba(0,0,0,.45)}',
+    '.gr-title .x{color:#ffd94d}',
+    '.gr-sub{text-align:center;opacity:.85;font-size:13px;margin-top:2px}',
+    '.gr-card{background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.25);border-radius:16px;padding:12px}',
+    '.gr-btn{display:block;width:100%;border:none;border-radius:16px;padding:15px;font-size:18px;font-weight:800;color:#fff;background:linear-gradient(180deg,#ffb340,#ff7a3c);box-shadow:0 4px 0 #c44f14;cursor:pointer;font-family:inherit}',
+    '.gr-btn:active{transform:translateY(3px);box-shadow:0 1px 0 #c44f14}',
+    '.gr-btn.sub{background:rgba(255,255,255,.16);box-shadow:0 4px 0 rgba(0,0,0,.35);font-size:16px;padding:12px}',
+    '.gr-btn:disabled{opacity:.45}',
+    '.gr-row{display:flex;gap:10px}',
+    '.gr-row>*{flex:1}',
+    '.gr-tabs{display:flex;gap:8px;margin:10px 0}',
+    '.gr-tab{flex:1;padding:10px 4px;border-radius:12px;border:2px solid rgba(255,255,255,.3);background:rgba(255,255,255,.08);color:#fff;font-weight:800;font-size:14px;cursor:pointer;font-family:inherit}',
+    '.gr-tab.on{background:#ffd94d;color:#5a3b00;border-color:#ffd94d}',
+    '.gr-list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0;padding-bottom:8px}',
+    '.gr-item{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.2);border-radius:14px;padding:10px;margin-bottom:8px}',
+    '.gr-item .ic{font-size:30px;width:44px;text-align:center;flex:none}',
+    '.gr-item img.ic{width:44px;height:44px;border-radius:50%;object-fit:cover;background:#fff}',
+    '.gr-item .grow{flex:1;min-width:0}',
+    '.gr-item .nm{font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.gr-item .ds{font-size:12px;opacity:.85;line-height:1.35}',
+    '.gr-mini{border:none;border-radius:10px;padding:8px 10px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;background:#ffd94d;color:#5a3b00;flex:none}',
+    '.gr-mini.ghost{background:rgba(255,255,255,.18);color:#fff}',
+    '.gr-mini:disabled{opacity:.5}',
+    '.gr-statbar{display:flex;justify-content:center;gap:14px;font-weight:800;font-size:15px;margin:8px 0}',
+    '#gr-canvas{position:absolute;inset:0;display:block}',
+    '.gr-hud{position:absolute;left:0;right:0;top:calc(var(--gr-top) + 8px);display:flex;justify-content:space-between;align-items:flex-start;padding:0 12px;pointer-events:none}',
+    '.gr-dist{font-size:26px;font-weight:900;text-shadow:0 2px 6px rgba(0,0,0,.6)}',
+    '.gr-hpwrap{width:118px;margin-bottom:5px}',
+    '.gr-hpname{font-size:11px;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.gr-hpbar{height:10px;border-radius:5px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.6);overflow:hidden}',
+    '.gr-hpfill{height:100%;background:linear-gradient(90deg,#57e389,#b6f09c);transition:width .15s}',
+    '.gr-ctl{position:absolute;bottom:18px;display:flex;gap:12px;align-items:flex-end}',
+    '.gr-round{width:74px;height:74px;border-radius:50%;border:3px solid rgba(255,255,255,.75);background:rgba(20,27,61,.55);color:#fff;font-size:13px;font-weight:900;cursor:pointer;font-family:inherit;position:relative;overflow:hidden}',
+    '.gr-round .ic{font-size:26px;display:block;line-height:1.1}',
+    '.gr-round .cd{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);pointer-events:none}',
+    '.gr-round:active{background:rgba(255,217,77,.6)}',
+    '.gr-toast{position:absolute;left:50%;top:calc(var(--gr-top) + 64px);transform:translateX(-50%);background:rgba(0,0,0,.65);padding:8px 16px;border-radius:999px;font-weight:800;font-size:14px;pointer-events:none;opacity:0;transition:opacity .25s;white-space:nowrap;z-index:5}',
+    '.gr-result-num{font-size:52px;font-weight:900;text-align:center;color:#ffd94d;text-shadow:0 3px 0 #8a5a00}',
+    '.gr-kv{display:flex;justify-content:space-between;padding:6px 4px;font-weight:700;border-bottom:1px dashed rgba(255,255,255,.3)}'
+  ].join('\n');
+
+  // ---------- ステータス計算 ----------
+  function charStats(level, equip) {
+    var w = findById(WEAPONS, equip.weapon), a = findById(ARMORS, equip.armor), ac = findById(ACCESSORIES, equip.accessory);
+    return {
+      weapon: w, armor: a, accessory: ac,
+      maxHp: Math.round(100 + (level - 1) * 9 + a.hp),
+      atk: (w.dmg + (level - 1) * 1.3) * (ac.atkMul || 1),
+      def: a.def,
+      jumpMul: ac.jumpMul || 1,
+      regenMul: ac.regenMul || 1,
+      coinMul: ac.coinMul || 1,
+      magnet: !!ac.magnet
+    };
+  }
+  function expNeed(level) { return Math.round(60 * Math.pow(level, 1.35)); }
+
+  function npcPartner() {
+    return { uid: null, name: 'おたすけグラちゃん', portrait: '', level: Math.max(1, save.level),
+             equip: { weapon: 'star_shooter', armor: 'normal_suit', accessory: 'star_badge' }, npc: true };
+  }
+  function resolvePartner() {
+    if (save.partnerUid) {
+      for (var i = 0; i < players.length; i++) {
+        if (players[i].uid === save.partnerUid) { partner = players[i]; return partner; }
+      }
+    }
+    partner = npcPartner();
+    return partner;
+  }
+  function isFollowing(uid) { return save.follow.indexOf(uid) >= 0; }
+  function followerCount(uid) {
+    return players.filter(function (p) { return p.follow && p.follow.indexOf(uid) >= 0; }).length;
+  }
+
+  // ---------- DOM構築 ----------
+  function buildDom() {
+    app = document.getElementById('app');
+    app.innerHTML =
+      '<style>' + CSS + '</style>' +
+      '<div id="gr-root">' +
+        '<div class="gr-screen" id="gr-home"></div>' +
+        '<div class="gr-screen" id="gr-equip"></div>' +
+        '<div class="gr-screen" id="gr-friends"></div>' +
+        '<div class="gr-screen" id="gr-run">' +
+          '<canvas id="gr-canvas"></canvas>' +
+          '<div class="gr-hud"><div id="gr-hps"></div><div style="text-align:right">' +
+            '<div class="gr-dist" id="gr-dist">0m</div><div id="gr-coins" style="font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.7)">🪙 0</div>' +
+          '</div></div>' +
+          '<div class="gr-ctl" style="left:14px"><button class="gr-round" id="gr-swap"><span class="ic">⇅</span>入れ替え</button></div>' +
+          '<button id="gr-retire" style="position:absolute;left:50%;bottom:22px;transform:translateX(-50%);border:2px solid rgba(255,255,255,.5);background:rgba(20,27,61,.45);color:#fff;border-radius:999px;padding:7px 16px;font-weight:800;font-size:13px;font-family:inherit;cursor:pointer">ゴールする</button>' +
+          '<div class="gr-ctl" style="right:14px">' +
+            '<button class="gr-round" id="gr-skill-back"></button>' +
+            '<button class="gr-round" id="gr-skill-front" style="width:86px;height:86px"></button>' +
+          '</div>' +
+          '<div class="gr-toast" id="gr-toast"></div>' +
+        '</div>' +
+        '<div class="gr-screen" id="gr-result"></div>' +
+      '</div>';
+    ['home', 'equip', 'friends', 'run', 'result'].forEach(function (n) {
+      screens[n] = document.getElementById('gr-' + n);
+    });
+    adjustLayout();
+  }
+  function adjustLayout() {
+    document.documentElement.style.setProperty('--gr-top', topExclusion() + 'px');
+  }
+  window.addEventListener('resize', adjustLayout);
+  function show(name) {
+    Object.keys(screens).forEach(function (n) { screens[n].classList.toggle('on', n === name); });
+  }
+  var toastTimer = null;
+  function toast(msg) {
+    var el = document.getElementById('gr-toast');
+    if (!el) return;
+    el.textContent = msg; el.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.style.opacity = '0'; }, 1800);
+  }
+
+  // ---------- ホーム ----------
+  function portraitImg(p, cls) {
+    if (p && p.portrait) return '<img class="' + (cls || 'ic') + '" src="' + esc(p.portrait) + '" alt="">';
+    return '<img class="' + (cls || 'ic') + '" src="' + IMG.grachan + '" alt="" style="border-radius:50%;object-fit:contain;background:#dfe8ff">';
+  }
+  function renderHome() {
+    resolvePartner();
+    var myW = findById(WEAPONS, save.equip.weapon);
+    var pW = findById(WEAPONS, partner.equip.weapon);
+    screens.home.innerHTML =
+      '<div class="gr-pad">' +
+        '<div class="gr-title">GRAVITY<span class="x">×</span>RUNNERS</div>' +
+        '<div class="gr-sub">2人で走って、グライムをなぎ倒そう！</div>' +
+        '<div class="gr-statbar"><span>⭐ Lv.' + save.level + '</span><span>🪙 ' + save.coins + '</span><span>💎 ' + save.gems + '</span><span>🏆 ' + save.best + 'm</span></div>' +
+        '<div style="text-align:center;margin:2px 0 8px"><img src="' + IMG.grachan + '" style="height:118px" alt="">' +
+        '<img src="' + IMG.graime + '" style="height:82px;margin-left:6px" alt=""></div>' +
+        '<div class="gr-card" style="margin-bottom:10px">' +
+          '<div style="display:flex;align-items:center;gap:10px">' + portraitImg({ portrait: me.portrait }) +
+            '<div class="grow" style="flex:1;min-width:0"><div class="nm" style="font-weight:800">' + esc(me.name) + ' <span style="opacity:.75;font-size:12px">（あなた）</span></div>' +
+            '<div style="font-size:12px;opacity:.85">Lv.' + save.level + '　' + myW.icon + ' ' + esc(myW.name) + '</div></div></div>' +
+          '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">' + portraitImg(partner) +
+            '<div style="flex:1;min-width:0"><div style="font-weight:800">' + esc(partner.name) + ' <span style="opacity:.75;font-size:12px">（相棒）</span></div>' +
+            '<div style="font-size:12px;opacity:.85">Lv.' + partner.level + '　' + pW.icon + ' ' + esc(pW.name) + '</div></div>' +
+            '<button class="gr-mini" id="gr-change-partner">相棒を変える</button></div>' +
+        '</div>' +
+        '<button class="gr-btn" id="gr-start">🏃 スタート！</button>' +
+        '<div class="gr-row" style="margin-top:10px">' +
+          '<button class="gr-btn sub" id="gr-go-equip">🎒 装備</button>' +
+          '<button class="gr-btn sub" id="gr-go-friends">👥 フレンド</button>' +
+          '<button class="gr-btn sub" id="gr-sound" style="flex:0 0 64px">' + (soundOn ? '🔊' : '🔇') + '</button>' +
+        '</div>' +
+        '<div style="font-size:12px;opacity:.8;text-align:center;margin-top:12px;line-height:1.6">' +
+          'タップでジャンプ（空中でもう1回で2段ジャンプ）<br>攻撃は自動。スキルと前衛・後衛の入れ替えだけ手動だよ。<br>' +
+          '後衛は少しずつ回復する。危なくなったら入れ替えよう！</div>' +
+      '</div>';
+    document.getElementById('gr-start').onclick = function () { startRun(); };
+    document.getElementById('gr-go-equip').onclick = function () { renderEquip('weapon'); show('equip'); };
+    document.getElementById('gr-go-friends').onclick = function () { renderFriends('recommend'); show('friends'); };
+    document.getElementById('gr-change-partner').onclick = function () { renderFriends('recommend'); show('friends'); };
+    document.getElementById('gr-sound').onclick = function () { soundOn = !soundOn; renderHome(); };
+    show('home');
+  }
+
+  // ---------- 装備 ----------
+  var EQUIP_TABS = [
+    { key: 'weapon', label: '武器', list: WEAPONS },
+    { key: 'armor', label: 'スーツ', list: ARMORS },
+    { key: 'accessory', label: 'アクセサリー', list: ACCESSORIES }
+  ];
+  function renderEquip(tabKey) {
+    var tab = EQUIP_TABS.filter(function (t) { return t.key === tabKey; })[0] || EQUIP_TABS[0];
+    var st = charStats(save.level, save.equip);
+    var html = '<div class="gr-pad">' +
+      '<div style="font-size:22px;font-weight:900;text-align:center">🎒 装備</div>' +
+      '<div class="gr-statbar"><span>❤️ ' + st.maxHp + '</span><span>⚔️ ' + Math.round(st.atk) + '</span><span>🛡️ ' + st.def + '</span><span>🪙 ' + save.coins + '</span></div>' +
+      '<div class="gr-tabs">' + EQUIP_TABS.map(function (t) {
+        return '<button class="gr-tab' + (t.key === tab.key ? ' on' : '') + '" data-tab="' + t.key + '">' + t.label + '</button>';
+      }).join('') + '</div>' +
+      '<div class="gr-list">';
+    tab.list.forEach(function (item) {
+      var owned = save.owned[tab.key].indexOf(item.id) >= 0;
+      var equipped = save.equip[tab.key] === item.id;
+      var extra = '';
+      if (tab.key === 'weapon') extra = '<br>スキル「' + esc(item.skill) + '」: ' + esc(item.skillDesc) + '（リキャスト' + item.recast + '秒）';
+      html += '<div class="gr-item"><div class="ic">' + item.icon + '</div>' +
+        '<div class="grow"><div class="nm">' + esc(item.name) + '</div>' +
+        '<div class="ds">' + esc(item.desc) + extra + '</div></div>' +
+        (equipped ? '<button class="gr-mini" disabled>装備中</button>'
+          : owned ? '<button class="gr-mini" data-equip="' + item.id + '">装備する</button>'
+          : '<button class="gr-mini" data-buy="' + item.id + '"' + (save.coins < item.price ? ' disabled' : '') + '>🪙' + item.price + '</button>') +
+        '</div>';
+    });
+    html += '</div><button class="gr-btn sub" id="gr-equip-back">← ホームへ</button></div>';
+    screens.equip.innerHTML = html;
+    screens.equip.querySelectorAll('[data-tab]').forEach(function (b) {
+      b.onclick = function () { renderEquip(b.getAttribute('data-tab')); };
+    });
+    screens.equip.querySelectorAll('[data-equip]').forEach(function (b) {
+      b.onclick = function () {
+        save.equip[tab.key] = b.getAttribute('data-equip');
+        localSave(); SFX.swap(); renderEquip(tab.key);
+      };
+    });
+    screens.equip.querySelectorAll('[data-buy]').forEach(function (b) {
+      b.onclick = function () {
+        var item = findById(tab.list, b.getAttribute('data-buy'));
+        if (save.coins < item.price) return;
+        save.coins -= item.price;
+        save.owned[tab.key].push(item.id);
+        save.equip[tab.key] = item.id;
+        localSave(); SFX.gem(); renderEquip(tab.key);
+      };
+    });
+    document.getElementById('gr-equip-back').onclick = renderHome;
+  }
+
+  // ---------- フレンド / 相棒選び ----------
+  function renderFriends(tabKey) {
+    var tabs = [
+      { key: 'recommend', label: 'おすすめ' },
+      { key: 'following', label: 'フォロー中' },
+      { key: 'followers', label: 'フォロワー' }
+    ];
+    var list;
+    if (tabKey === 'following') list = players.filter(function (p) { return isFollowing(p.uid); });
+    else if (tabKey === 'followers') list = players.filter(function (p) { return p.follow && me.uid && p.follow.indexOf(me.uid) >= 0; });
+    else list = players.slice().sort(function (a, b) { return (b.best || 0) - (a.best || 0); });
+
+    var html = '<div class="gr-pad">' +
+      '<div style="font-size:22px;font-weight:900;text-align:center">👥 フレンド</div>' +
+      '<div class="gr-sub">相棒は、他のプレイヤーのキャラを1人連れて行けるよ</div>' +
+      '<div class="gr-tabs">' + tabs.map(function (t) {
+        return '<button class="gr-tab' + (t.key === tabKey ? ' on' : '') + '" data-ftab="' + t.key + '">' + t.label + '</button>';
+      }).join('') + '</div>' +
+      '<div class="gr-list">';
+    if (!playersLoaded) {
+      html += '<div style="text-align:center;padding:24px;opacity:.85">読み込み中…</div>';
+    } else if (!list.length) {
+      html += '<div style="text-align:center;padding:24px;opacity:.85;line-height:1.7">' +
+        (tabKey === 'following' ? 'まだ誰もフォローしていないよ。' :
+         tabKey === 'followers' ? 'まだフォロワーはいないよ。<br>ゲームを1回遊ぶと、あなたのキャラが他の人の相棒候補に出るよ。' :
+         'まだ他のプレイヤーがいないみたい。<br>今は「おたすけグラちゃん」が相棒だよ。') + '</div>';
+    }
+    list.forEach(function (p) {
+      var w = findById(WEAPONS, p.equip.weapon);
+      var isPartner = save.partnerUid === p.uid;
+      html += '<div class="gr-item">' + portraitImg(p) +
+        '<div class="grow"><div class="nm">' + esc(p.name) + '</div>' +
+        '<div class="ds">Lv.' + p.level + '　' + w.icon + ' ' + esc(w.name) + '　🏆' + (p.best || 0) + 'm<br>' +
+        'フォロワー ' + followerCount(p.uid) + '人</div></div>' +
+        '<div style="display:flex;flex-direction:column;gap:6px">' +
+          (isPartner ? '<button class="gr-mini" disabled>相棒中</button>'
+                     : '<button class="gr-mini" data-partner="' + esc(p.uid) + '">相棒にする</button>') +
+          '<div style="display:flex;gap:6px">' +
+            '<button class="gr-mini ghost" data-follow="' + esc(p.uid) + '">' + (isFollowing(p.uid) ? 'フォロー中' : 'フォロー') + '</button>' +
+            '<button class="gr-mini ghost" data-profile="' + esc(p.uid) + '">プロフィール</button>' +
+          '</div></div></div>';
+    });
+    html += '</div>' +
+      (save.partnerUid ? '<button class="gr-btn sub" id="gr-partner-npc" style="margin-bottom:8px">おたすけグラちゃんに戻す</button>' : '') +
+      '<button class="gr-btn sub" id="gr-friends-back">← ホームへ</button></div>';
+    screens.friends.innerHTML = html;
+    screens.friends.querySelectorAll('[data-ftab]').forEach(function (b) {
+      b.onclick = function () { renderFriends(b.getAttribute('data-ftab')); };
+    });
+    screens.friends.querySelectorAll('[data-partner]').forEach(function (b) {
+      b.onclick = function () {
+        save.partnerUid = b.getAttribute('data-partner');
+        localSave(); resolvePartner(); SFX.swap(); renderFriends(tabKey);
+      };
+    });
+    screens.friends.querySelectorAll('[data-follow]').forEach(function (b) {
+      b.onclick = function () {
+        var uid = b.getAttribute('data-follow');
+        var i = save.follow.indexOf(uid);
+        if (i >= 0) save.follow.splice(i, 1); else save.follow.push(uid);
+        localSave(); renderFriends(tabKey);
+      };
+    });
+    screens.friends.querySelectorAll('[data-profile]').forEach(function (b) {
+      b.onclick = function () { openProfile(b.getAttribute('data-profile')); };
+    });
+    var npcBtn = document.getElementById('gr-partner-npc');
+    if (npcBtn) npcBtn.onclick = function () { save.partnerUid = null; localSave(); resolvePartner(); renderFriends(tabKey); };
+    document.getElementById('gr-friends-back').onclick = renderHome;
+    if (!playersLoaded) loadPlayers().then(function () { if (screens.friends.classList.contains('on')) renderFriends(tabKey); });
+  }
+
+  // ---------- ラン本体 ----------
+  var imgGrachan = new Image(), imgGraime = new Image();
+  imgGrachan.src = IMG.grachan;
+  imgGraime.src = IMG.graime;
+  var tintCache = {};
+  function tinted(img, color) {
+    if (!color) return img;
+    var key = img.src + color;
+    if (tintCache[key]) return tintCache[key];
+    if (!img.complete || !img.naturalWidth) return img;
+    var c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    var g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = color; g.globalAlpha = 0.45; g.fillRect(0, 0, c.width, c.height);
+    tintCache[key] = c;
+    return c;
+  }
+
+  var run = null;
+  var scoreSent = false;
+  function reportScore(score) {
+    if (scoreSent) return;
+    scoreSent = true;
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'gameOver', score: Math.floor(score) }, '*');
+    }
+  }
+
+  function makeRunner(data, isMe) {
+    var st = charStats(data.level, data.equip);
+    return {
+      name: data.name, portrait: data.portrait || '', level: data.level, isMe: !!isMe,
+      stats: st, hp: st.maxHp, maxHp: st.maxHp, down: false,
+      atkCd: 0.3 + Math.random() * 0.3, skillCd: 0, swingT: 0, hurtT: 0
+    };
+  }
+
+  function startRun() {
+    resolvePartner();
+    scoreSent = false;
+    var canvas = document.getElementById('gr-canvas');
+    run = {
+      canvas: canvas, ctx: canvas.getContext('2d'),
+      W: window.innerWidth, H: window.innerHeight,
+      t: 0, partyX: 0, feetY: 0, vy: 0, jumps: 2, grounded: true,
+      front: 0, swapCd: 0, swapAnim: 0, invulnT: 0, shake: 0,
+      chars: [makeRunner({ name: me.name, portrait: me.portrait, level: save.level, equip: save.equip }, true),
+              makeRunner(partner, false)],
+      segments: [], enemies: [], projectiles: [], particles: [], texts: [], pickups: [], spikes: [],
+      genX: -200, spawnT: 1.2, coinT: 2, bossAt: 500, boss: null,
+      kills: 0, coinsGot: 0, gemsGot: 0, over: false, lastTs: 0
+    };
+    run.groundY = run.H * 0.76;
+    run.feetY = run.groundY;
+    // 最初は平らな地面
+    run.segments.push({ x: -300, w: 1400, y: run.groundY });
+    run.genX = 1100;
+    resizeCanvas();
+    buildHud();
+    show('run');
+    toast('タップでジャンプ！');
+    requestAnimationFrame(runLoop);
+  }
+  function resizeCanvas() {
+    if (!run) return;
+    run.W = window.innerWidth; run.H = window.innerHeight;
+    run.canvas.width = run.W; run.canvas.height = run.H;
+    run.groundY = run.H * 0.76;
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  function buildHud() {
+    var hps = document.getElementById('gr-hps');
+    hps.innerHTML = run.chars.map(function (c, i) {
+      return '<div class="gr-hpwrap"><div class="gr-hpname" id="gr-hpname-' + i + '"></div>' +
+        '<div class="gr-hpbar"><div class="gr-hpfill" id="gr-hpfill-' + i + '"></div></div></div>';
+    }).join('');
+    updateSkillButtons();
+  }
+  function frontChar() { return run.chars[run.front]; }
+  function backChar() { return run.chars[1 - run.front]; }
+  function updateSkillButtons() {
+    if (!run) return;
+    [['gr-skill-front', frontChar()], ['gr-skill-back', backChar()]].forEach(function (pair) {
+      var btn = document.getElementById(pair[0]), c = pair[1];
+      if (!btn) return;
+      var w = c.stats.weapon;
+      var ratio = c.skillCd > 0 ? Math.min(1, c.skillCd / w.recast) : 0;
+      btn.innerHTML = '<span class="ic">' + w.icon + '</span>' + (c.down ? 'ダウン' : c.skillCd > 0 ? Math.ceil(c.skillCd) + '秒' : 'スキル') +
+        '<div class="cd" style="height:' + Math.round(ratio * 100) + '%"></div>';
+      btn.style.opacity = (c.down || c.skillCd > 0) ? '0.75' : '1';
+    });
+  }
+
+  // 地形生成
+  function genTerrain() {
+    while (run.genX < run.partyX + run.W + 600) {
+      var r = Math.random();
+      var distM = run.genX / 50;
+      if (r < 0.16 && distM > 60) {
+        // 穴（足場が途切れる）
+        var gap = 110 + Math.random() * 90;
+        // 穴の上にコインの弧
+        for (var i = 0; i < 5; i++) {
+          run.pickups.push({ x: run.genX + gap * (i / 4), y: run.groundY - 90 - Math.sin(i / 4 * Math.PI) * 70, kind: 'coin', taken: false });
+        }
+        run.genX += gap;
+        var w1 = 420 + Math.random() * 500;
+        run.segments.push({ x: run.genX, w: w1, y: run.groundY });
+        run.genX += w1;
+      } else if (r < 0.34) {
+        // 浮島プラットフォーム
+        var w2 = 500 + Math.random() * 500;
+        run.segments.push({ x: run.genX, w: w2, y: run.groundY });
+        var px = run.genX + 120 + Math.random() * 200;
+        run.segments.push({ x: px, w: 180 + Math.random() * 140, y: run.groundY - 130 - Math.random() * 60, plat: true });
+        for (var j = 0; j < 4; j++) run.pickups.push({ x: px + 30 + j * 45, y: run.groundY - 190, kind: 'coin', taken: false });
+        maybeSpikes(run.genX, w2);
+        run.genX += w2;
+      } else {
+        var w3 = 500 + Math.random() * 600;
+        run.segments.push({ x: run.genX, w: w3, y: run.groundY });
+        maybeSpikes(run.genX, w3);
+        run.genX += w3;
+      }
+    }
+    run.segments = run.segments.filter(function (s) { return s.x + s.w > run.partyX - 400; });
+    run.spikes = run.spikes.filter(function (s) { return s.x > run.partyX - 400; });
+  }
+  function maybeSpikes(x, w) {
+    if (run.genX / 50 < 80) return;
+    if (Math.random() < 0.4) {
+      var sx = x + 180 + Math.random() * Math.max(60, w - 360);
+      var n = 2 + Math.floor(Math.random() * 3);
+      for (var i = 0; i < n; i++) run.spikes.push({ x: sx + i * 34, y: run.groundY });
+    }
+  }
+  function groundAt(x, feetY) {
+    var best = null;
+    for (var i = 0; i < run.segments.length; i++) {
+      var s = run.segments[i];
+      if (x >= s.x - 6 && x <= s.x + s.w + 6 && s.y >= feetY - 4) {
+        if (best === null || s.y < best) best = s.y;
+      }
+    }
+    return best;
+  }
+
+  // 敵生成
+  function spawnEnemy(forceType) {
+    var distM = run.partyX / 50;
+    var type = forceType;
+    if (!type) {
+      var r = Math.random();
+      if (distM > 250 && r < 0.18) type = 'fly';
+      else if (distM > 150 && r < 0.36) type = 'big';
+      else if (distM > 80 && r < 0.55) type = 'fast';
+      else type = 'normal';
+      if (Math.random() < 0.03) type = 'gold';
+    }
+    var scaleHp = 1 + distM / 220;
+    var e = { type: type, x: run.partyX + run.W + 120, phase: Math.random() * 6.28, slowT: 0, dead: false, hitT: 0, vx: 0 };
+    if (type === 'normal') { e.hp = e.maxHp = 26 * scaleHp; e.size = 58; e.speed = 34; e.dmg = 9 + distM / 90; e.tint = null; e.y = run.groundY; }
+    if (type === 'fast')   { e.hp = e.maxHp = 17 * scaleHp; e.size = 44; e.speed = 85; e.dmg = 8 + distM / 100; e.tint = '#ff9ecb'; e.y = run.groundY; }
+    if (type === 'big')    { e.hp = e.maxHp = 85 * scaleHp; e.size = 96; e.speed = 22; e.dmg = 16 + distM / 70; e.tint = '#8fb7ff'; e.y = run.groundY; }
+    if (type === 'fly')    { e.hp = e.maxHp = 22 * scaleHp; e.size = 52; e.speed = 55; e.dmg = 10 + distM / 90; e.tint = '#c9a7eb'; e.y = run.groundY - 150; e.fly = true; }
+    if (type === 'gold')   { e.hp = e.maxHp = 20 * scaleHp; e.size = 50; e.speed = 70; e.dmg = 6; e.tint = '#ffd94d'; e.y = run.groundY; }
+    if (type === 'boss') {
+      e.hp = e.maxHp = 650 * (1 + distM / 500); e.size = 190; e.speed = 16;
+      e.dmg = 24 + distM / 60; e.tint = '#ff8f8f'; e.y = run.groundY; e.boss = true;
+      e.x = run.partyX + run.W * 0.85;
+      run.boss = e;
+      toast('⚠️ 巨大グライム出現！');
+    }
+    run.enemies.push(e);
+    return e;
+  }
+
+  function addText(x, y, str, color) {
+    run.texts.push({ x: x, y: y, str: str, color: color || '#fff', t: 0 });
+  }
+  function burst(x, y, color, n) {
+    for (var i = 0; i < (n || 10); i++) {
+      run.particles.push({ x: x, y: y, vx: (Math.random() - 0.3) * 320, vy: -Math.random() * 320,
+        life: 0.5 + Math.random() * 0.4, t: 0, color: color, size: 3 + Math.random() * 5 });
+    }
+  }
+
+  function damageEnemy(e, dmg, knock) {
+    if (e.dead) return;
+    e.hp -= dmg; e.hitT = 0.12;
+    e.x += (knock || 14) * (e.boss ? 0.05 : 1);
+    addText(e.x, e.y - e.size - 6, Math.round(dmg), '#ffe27a');
+    SFX.hit();
+    if (e.hp <= 0) {
+      e.dead = true; run.kills++;
+      burst(e.x, e.y - e.size / 2, e.type === 'gold' ? '#ffd94d' : '#ffffff', e.boss ? 46 : 14);
+      SFX.kill();
+      var coinMul = Math.max(run.chars[0].stats.coinMul, run.chars[1].stats.coinMul);
+      var coins = e.boss ? 120 : e.type === 'gold' ? 60 : e.type === 'big' ? 14 : 6;
+      run.coinsGot += Math.round(coins * coinMul);
+      addText(e.x, e.y - e.size - 30, '🪙+' + Math.round(coins * coinMul), '#ffd94d');
+      if (e.boss) {
+        run.gemsGot += 3; run.boss = null;
+        addText(e.x, e.y - e.size - 58, '💎+3', '#9be7ff');
+        toast('巨大グライムを倒した！ 💎+3');
+        SFX.gem();
+      } else if (Math.random() < 0.05) {
+        run.pickups.push({ x: e.x, y: e.y - 40, kind: 'heart', taken: false });
+      }
+    }
+  }
+
+  function nearestEnemy(range, fromX) {
+    var best = null, bestDx = 1e9;
+    run.enemies.forEach(function (e) {
+      if (e.dead) return;
+      var dx = e.x - fromX;
+      if (dx > -40 && dx < range && Math.abs((e.y - e.size / 2) - (run.feetY - 40)) < 280 && dx < bestDx) {
+        best = e; bestDx = dx;
+      }
+    });
+    return best;
+  }
+
+  function charAttack(c, isFront) {
+    var w = c.stats.weapon;
+    var dmgMul = isFront ? 1 : 0.7;
+    var target = nearestEnemy(w.range, run.partyX);
+    if (!target) { c.atkCd = 0.12; return; }
+    c.atkCd = w.interval;
+    c.swingT = 0.22;
+    var dmg = c.stats.atk * dmgMul * (0.9 + Math.random() * 0.2);
+    var sx = run.partyX + (isFront ? 34 : -30), sy = run.feetY - 52;
+    if (w.kind === 'melee' || w.kind === 'smash') {
+      var radius = w.kind === 'smash' ? 150 : 115;
+      run.enemies.slice().forEach(function (e) {
+        if (!e.dead && Math.abs(e.x - (run.partyX + 60)) < radius && Math.abs((e.y - e.size / 2) - (run.feetY - 40)) < 240) {
+          damageEnemy(e, dmg, w.kind === 'smash' ? 42 : 20);
+        }
+      });
+      burst(run.partyX + 80, run.feetY - 30, w.kind === 'smash' ? '#ffb340' : '#cfe8ff', w.kind === 'smash' ? 16 : 7);
+      if (w.kind === 'smash') run.shake = Math.max(run.shake, 4);
+    } else if (w.kind === 'shot') {
+      var aimY = (target.y - target.size / 2 - sy) / Math.max(0.2, (target.x - sx) / 760);
+      run.projectiles.push({ x: sx, y: sy, vx: 760, vy: Math.max(-420, Math.min(420, aimY)), kind: 'star', dmg: dmg, life: 0.9 });
+    } else if (w.kind === 'spread') {
+      var baseAng = Math.atan2((target.y - target.size / 2) - sy, Math.max(60, target.x - sx));
+      [-0.22, 0, 0.22].forEach(function (a) {
+        run.projectiles.push({ x: sx, y: sy, vx: Math.cos(baseAng + a) * 520, vy: Math.sin(baseAng + a) * 520, kind: 'bubble', dmg: dmg, life: 1.1, knock: 55 });
+      });
+    } else if (w.kind === 'homing') {
+      run.projectiles.push({ x: sx, y: sy - 16, vx: 300, vy: -260, kind: 'comet', dmg: dmg, life: 2.2, target: target });
+    }
+  }
+
+  function useSkill(c) {
+    if (!run || run.over || c.down || c.skillCd > 0) return;
+    var w = c.stats.weapon;
+    c.skillCd = w.recast;
+    c.swingT = 0.4;
+    SFX.skill();
+    toast(w.icon + ' ' + w.skill + '！');
+    var dmg = c.stats.atk;
+    if (w.id === 'star_blade') {
+      run.enemies.slice().forEach(function (e) {
+        if (!e.dead && Math.abs(e.x - run.partyX) < 210) damageEnemy(e, dmg * 2.6, 60);
+      });
+      burst(run.partyX + 40, run.feetY - 50, '#cfe8ff', 30);
+    } else if (w.id === 'star_shooter') {
+      for (var i = 0; i < 8; i++) {
+        run.projectiles.push({ x: run.partyX + 34, y: run.feetY - 52 + (i % 3 - 1) * 14,
+          vx: 820, vy: (i % 3 - 1) * 40, kind: 'star', dmg: dmg * 0.9, life: 0.9, delay: i * 0.07 });
+      }
+    } else if (w.id === 'gravity_hammer') {
+      run.enemies.slice().forEach(function (e) {
+        if (!e.dead && e.x > run.partyX - 60 && e.x < run.partyX + run.W) {
+          e.slowT = 3.5; damageEnemy(e, dmg * 1.8, 26);
+        }
+      });
+      run.shake = Math.max(run.shake, 9);
+      burst(run.partyX + run.W * 0.45, run.groundY - 20, '#c9a7eb', 36);
+    } else if (w.id === 'comet_rod') {
+      for (var j = 0; j < 10; j++) {
+        run.projectiles.push({ x: run.partyX + 80 + j * (run.W / 10), y: run.feetY - 460 - Math.random() * 120,
+          vx: -60, vy: 520, kind: 'meteor', dmg: dmg * 1.5, life: 1.6, delay: j * 0.09, aoe: 90 });
+      }
+    } else if (w.id === 'bubble_blaster') {
+      run.projectiles.push({ x: run.partyX + 40, y: run.feetY - 70, vx: 330, vy: -30,
+        kind: 'bigbubble', dmg: dmg * 2.2, life: 2.4, knock: 150, aoe: 120, slow: 3 });
+    }
+    updateSkillButtons();
+  }
+
+  function swapChars() {
+    if (!run || run.over || run.swapCd > 0) return;
+    if (frontChar().down || backChar().down) return;
+    run.front = 1 - run.front;
+    run.swapCd = 1;
+    run.swapAnim = 1;
+    SFX.swap();
+    updateSkillButtons();
+  }
+  function jump() {
+    if (!run || run.over) return;
+    if (run.jumps <= 0) return;
+    var jumpMul = Math.max(run.chars[0].stats.jumpMul, run.chars[1].stats.jumpMul);
+    run.vy = -880 * jumpMul * (run.jumps === 1 ? 0.88 : 1);
+    run.jumps--;
+    run.grounded = false;
+    SFX.jump();
+    burst(run.partyX, run.feetY, 'rgba(255,255,255,0.8)', 5);
+  }
+
+  function hurtFront(rawDmg) {
+    var c = frontChar();
+    if (c.down || run.invulnT > 0 || run.over) return;
+    var dmg = Math.max(1, rawDmg - c.stats.def);
+    c.hp -= dmg; c.hurtT = 0.3; run.invulnT = 0.9; run.shake = Math.max(run.shake, 5);
+    addText(run.partyX + 34, run.feetY - 110, '-' + Math.round(dmg), '#ff8f8f');
+    SFX.hurt();
+    if (c.hp <= 0) {
+      c.hp = 0; c.down = true;
+      toast(c.name + ' がダウン！');
+      if (backChar().down) { endRun('全員ダウン…'); return; }
+      run.front = 1 - run.front;
+      updateSkillButtons();
+    }
+  }
+
+  function update(dt) {
+    run.t += dt;
+    var distM = run.partyX / 50;
+    var speed = Math.min(430, 255 + distM * 0.16);
+    run.partyX += speed * dt;
+    genTerrain();
+
+    // 物理
+    run.vy += 2100 * dt;
+    var prevFeet = run.feetY;
+    run.feetY += run.vy * dt;
+    var g = groundAt(run.partyX, prevFeet);
+    if (g !== null && run.vy >= 0 && run.feetY >= g) {
+      run.feetY = g; run.vy = 0; run.jumps = 2; run.grounded = true;
+    } else {
+      run.grounded = false;
+      if (run.jumps === 2) run.jumps = 1; // 落下中は2段目だけ
+    }
+    if (run.feetY > run.H + 90) { endRun('落っこちた…'); return; }
+
+    // スポーン
+    run.spawnT -= dt;
+    if (run.spawnT <= 0) {
+      spawnEnemy();
+      if (distM > 400 && Math.random() < 0.45) spawnEnemy();
+      run.spawnT = Math.max(0.85, 2.1 - distM / 700) * (0.75 + Math.random() * 0.6);
+    }
+    if (distM >= run.bossAt) { spawnEnemy('boss'); run.bossAt += 500; }
+    run.coinT -= dt;
+    if (run.coinT <= 0) {
+      run.coinT = 2.4 + Math.random() * 2.4;
+      var cx = run.partyX + run.W + 80, cy = run.groundY - 70 - Math.random() * 130;
+      for (var i = 0; i < 5; i++) run.pickups.push({ x: cx + i * 42, y: cy, kind: 'coin', taken: false });
+      if (Math.random() < 0.14) run.pickups.push({ x: cx + 84, y: cy - 46, kind: 'gem', taken: false });
+    }
+
+    // キャラ
+    run.swapCd = Math.max(0, run.swapCd - dt);
+    run.swapAnim = Math.max(0, run.swapAnim - dt * 3.2);
+    run.invulnT = Math.max(0, run.invulnT - dt);
+    run.shake = Math.max(0, run.shake - dt * 26);
+    run.chars.forEach(function (c, i) {
+      c.atkCd -= dt;
+      c.skillCd = Math.max(0, c.skillCd - dt);
+      c.swingT = Math.max(0, c.swingT - dt);
+      c.hurtT = Math.max(0, c.hurtT - dt);
+      if (c.down) return;
+      var isFront = (i === run.front);
+      if (!isFront) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.012 * c.stats.regenMul * dt);
+      if (c.atkCd <= 0) charAttack(c, isFront);
+    });
+
+    // 敵
+    run.enemies.forEach(function (e) {
+      if (e.dead) return;
+      e.hitT = Math.max(0, e.hitT - dt);
+      e.slowT = Math.max(0, e.slowT - dt);
+      var sp = e.speed * (e.slowT > 0 ? 0.35 : 1);
+      e.x -= sp * dt;
+      if (e.fly) e.y = run.groundY - 150 + Math.sin(run.t * 3 + e.phase) * 34;
+      else if (!e.boss) e.y = run.groundY;
+      else e.y = run.groundY;
+      // 接触ダメージ（前衛が受ける）
+      var dx = e.x - (run.partyX + 34);
+      var dy = (e.y - e.size / 2) - (run.feetY - 42);
+      if (Math.abs(dx) < e.size * 0.42 + 26 && Math.abs(dy) < e.size * 0.5 + 34) {
+        hurtFront(e.dmg);
+        if (!e.boss) e.x += 90;
+      }
+    });
+    run.enemies = run.enemies.filter(function (e) { return !e.dead && e.x > run.partyX - 320; });
+    if (run.boss && run.boss.dead) run.boss = null;
+
+    // トゲ
+    run.spikes.forEach(function (s) {
+      if (Math.abs(s.x - (run.partyX + 20)) < 30 && run.feetY > s.y - 34) hurtFront(12 + distM / 80);
+    });
+
+    // 弾
+    run.projectiles.forEach(function (p) {
+      if (p.delay > 0) { p.delay -= dt; return; }
+      p.life -= dt;
+      if (p.kind === 'comet' && p.target && !p.target.dead) {
+        var tx = p.target.x, ty = p.target.y - p.target.size / 2;
+        var ang = Math.atan2(ty - p.y, tx - p.x);
+        var cur = Math.atan2(p.vy, p.vx);
+        var diff = ((ang - cur + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        cur += Math.max(-5.2 * dt, Math.min(5.2 * dt, diff));
+        var spd = 560;
+        p.vx = Math.cos(cur) * spd; p.vy = Math.sin(cur) * spd;
+      }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      run.enemies.forEach(function (e) {
+        if (e.dead || p.life <= 0) return;
+        var rr = e.size * 0.52 + (p.aoe ? 6 : 14);
+        if (Math.abs(e.x - p.x) < rr && Math.abs((e.y - e.size / 2) - p.y) < rr) {
+          if (p.aoe) {
+            run.enemies.slice().forEach(function (e2) {
+              if (!e2.dead && Math.abs(e2.x - p.x) < p.aoe) {
+                if (p.slow) e2.slowT = Math.max(e2.slowT, p.slow);
+                damageEnemy(e2, p.dmg, p.knock || 24);
+              }
+            });
+            burst(p.x, p.y, '#9be7ff', 18);
+          } else {
+            damageEnemy(e, p.dmg, p.knock || 16);
+          }
+          p.life = 0;
+        }
+      });
+      if (p.kind === 'meteor' && p.y >= run.groundY - 8 && p.life > 0) {
+        run.enemies.slice().forEach(function (e) {
+          if (!e.dead && Math.abs(e.x - p.x) < (p.aoe || 90)) damageEnemy(e, p.dmg, 24);
+        });
+        burst(p.x, run.groundY - 14, '#ffb340', 16);
+        p.life = 0;
+      }
+    });
+    run.projectiles = run.projectiles.filter(function (p) { return p.life > 0 || p.delay > 0; });
+
+    // 拾い物
+    var magnet = run.chars.some(function (c) { return c.stats.magnet && !c.down; });
+    run.pickups.forEach(function (pk) {
+      if (pk.taken) return;
+      var dx = pk.x - run.partyX, dy = pk.y - (run.feetY - 46);
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (magnet && pk.kind === 'coin' && d < 190 && d > 1) {
+        pk.x -= dx / d * 460 * dt; pk.y -= dy / d * 460 * dt;
+      }
+      if (d < 58) {
+        pk.taken = true;
+        if (pk.kind === 'coin') {
+          var mul = Math.max(run.chars[0].stats.coinMul, run.chars[1].stats.coinMul);
+          run.coinsGot += Math.round(5 * mul); SFX.coin();
+          addText(pk.x, pk.y - 18, '🪙', '#ffd94d');
+        } else if (pk.kind === 'gem') {
+          run.gemsGot += 1; SFX.gem();
+          addText(pk.x, pk.y - 18, '💎+1', '#9be7ff');
+        } else if (pk.kind === 'heart') {
+          run.chars.forEach(function (c) { if (!c.down) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.3); });
+          addText(pk.x, pk.y - 18, '❤️回復！', '#ff9ecb');
+          SFX.gem();
+        }
+      }
+    });
+    run.pickups = run.pickups.filter(function (pk) { return !pk.taken && pk.x > run.partyX - 300; });
+
+    run.particles.forEach(function (p) {
+      p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 900 * dt;
+    });
+    run.particles = run.particles.filter(function (p) { return p.t < p.life; });
+    run.texts.forEach(function (t) { t.t += dt; t.y -= 46 * dt; });
+    run.texts = run.texts.filter(function (t) { return t.t < 0.85; });
+
+    updateHud();
+  }
+
+  function updateHud() {
+    var dist = Math.floor(run.partyX / 50);
+    document.getElementById('gr-dist').textContent = dist + 'm';
+    document.getElementById('gr-coins').textContent = '🪙 ' + run.coinsGot + (run.gemsGot ? '　💎 ' + run.gemsGot : '');
+    run.chars.forEach(function (c, i) {
+      var nameEl = document.getElementById('gr-hpname-' + i);
+      var fillEl = document.getElementById('gr-hpfill-' + i);
+      if (nameEl) nameEl.textContent = (i === run.front ? '▶前衛 ' : '後衛 ') + c.name + ' Lv.' + c.level;
+      if (fillEl) {
+        fillEl.style.width = Math.max(0, c.hp / c.maxHp * 100) + '%';
+        fillEl.style.background = c.hp / c.maxHp < 0.3 ? '#ff8f8f' : '';
+      }
+    });
+    updateSkillButtons();
+  }
+
+  // ---------- 描画 ----------
+  function draw() {
+    var ctx = run.ctx, W = run.W, H = run.H;
+    var camX = run.partyX - W * 0.3;
+    var shakeX = run.shake ? (Math.random() - 0.5) * run.shake : 0;
+    var shakeY = run.shake ? (Math.random() - 0.5) * run.shake : 0;
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+
+    // 空
+    var sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#141b3d'); sky.addColorStop(0.6, '#2c3a7d'); sky.addColorStop(1, '#4a5aa8');
+    ctx.fillStyle = sky; ctx.fillRect(-12, -12, W + 24, H + 24);
+    // 星（パララックス）
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    for (var i = 0; i < 70; i++) {
+      var sx = ((i * 173.3 - camX * 0.15) % (W + 40) + W + 40) % (W + 40) - 20;
+      var sy = (i * 97.7) % (H * 0.55);
+      var tw = 0.5 + 0.5 * Math.sin(run.t * 2 + i);
+      ctx.globalAlpha = 0.35 + tw * 0.6;
+      ctx.fillRect(sx, sy, 2.4, 2.4);
+    }
+    ctx.globalAlpha = 1;
+    // 惑星
+    var planetX = W * 0.82 - (camX * 0.05 % 60), planetY = topExclusion() + 86;
+    ctx.beginPath(); ctx.arc(planetX, planetY, 40, 0, 6.29);
+    ctx.fillStyle = '#8fb7ff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(planetX - 13, planetY - 10, 9, 0, 6.29); ctx.fillStyle = '#6f9be0'; ctx.fill();
+    ctx.beginPath(); ctx.ellipse(planetX, planetY + 8, 62, 13, -0.25, 0, 6.29);
+    ctx.strokeStyle = 'rgba(255,217,77,0.85)'; ctx.lineWidth = 5; ctx.stroke();
+    // 遠くの丘
+    ctx.fillStyle = '#232f63';
+    ctx.beginPath(); ctx.moveTo(-12, run.groundY);
+    for (var hx = -12; hx <= W + 12; hx += 24) {
+      ctx.lineTo(hx, run.groundY - 46 - Math.sin((hx + camX * 0.35) * 0.008) * 42 - Math.sin((hx + camX * 0.35) * 0.021) * 16);
+    }
+    ctx.lineTo(W + 12, run.groundY); ctx.closePath(); ctx.fill();
+
+    // 地面
+    run.segments.forEach(function (s) {
+      var x = s.x - camX;
+      if (x + s.w < -20 || x > W + 20) return;
+      var depth = s.plat ? 22 : H - s.y + 14;
+      ctx.fillStyle = s.plat ? '#5a6bb5' : '#3d4c94';
+      ctx.fillRect(x, s.y, s.w, depth);
+      ctx.fillStyle = '#7ee2a8';
+      ctx.fillRect(x, s.y, s.w, 9);
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      for (var gx = Math.floor(s.x / 64) * 64; gx < s.x + s.w; gx += 64) {
+        ctx.fillRect(gx - camX, s.y + 20 + ((gx * 7) % 26), 22, 5);
+      }
+    });
+    // トゲ
+    ctx.fillStyle = '#dfe8ff';
+    run.spikes.forEach(function (s) {
+      var x = s.x - camX;
+      if (x < -40 || x > W + 40) return;
+      ctx.beginPath();
+      ctx.moveTo(x - 15, s.y); ctx.lineTo(x, s.y - 40); ctx.lineTo(x + 15, s.y);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#8fa3d9'; ctx.lineWidth = 2; ctx.stroke();
+    });
+    // 拾い物
+    run.pickups.forEach(function (pk) {
+      var x = pk.x - camX, y = pk.y + Math.sin(run.t * 4 + pk.x * 0.05) * 4;
+      if (x < -40 || x > W + 40) return;
+      ctx.font = pk.kind === 'coin' ? '22px sans-serif' : '26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(pk.kind === 'coin' ? '🪙' : pk.kind === 'gem' ? '💎' : '❤️', x, y + 8);
+    });
+
+    // 敵（グライム）
+    run.enemies.forEach(function (e) {
+      var x = e.x - camX;
+      if (x < -220 || x > W + 220) return;
+      var hop = e.fly ? 0 : Math.abs(Math.sin(run.t * 7 + e.phase)) * (e.boss ? 4 : 9);
+      var w = e.size * 1.28, h = e.size;
+      var img = tinted(imgGraime, e.tint);
+      ctx.save();
+      if (e.hitT > 0) ctx.globalAlpha = 0.65;
+      if (img && (img.naturalWidth || img.width)) ctx.drawImage(img, x - w / 2, e.y - h - hop, w, h);
+      else { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, e.y - h / 2, h / 2, 0, 6.29); ctx.fill(); }
+      ctx.restore();
+      if (e.slowT > 0) { ctx.font = '18px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🌀', x, e.y - h - hop - 8); }
+      if (e.hp < e.maxHp && !e.boss) {
+        ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x - 26, e.y - h - hop - 14, 52, 6);
+        ctx.fillStyle = '#ff8f8f'; ctx.fillRect(x - 26, e.y - h - hop - 14, 52 * Math.max(0, e.hp / e.maxHp), 6);
+      }
+    });
+    // ボスHP
+    if (run.boss && !run.boss.dead) {
+      var bw = Math.min(W - 48, 420), bx = (W - bw) / 2, by = topExclusion() + 58;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(bx, by, bw, 14);
+      ctx.fillStyle = '#ff5f6d'; ctx.fillRect(bx, by, bw * Math.max(0, run.boss.hp / run.boss.maxHp), 14);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, 14);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('巨大グライム', W / 2, by - 5);
+    }
+
+    // パーティー
+    var partyScreenX = W * 0.3;
+    var order = [1 - run.front, run.front]; // 後衛を先に描く
+    order.forEach(function (idx) {
+      var c = run.chars[idx];
+      var isFront = idx === run.front;
+      var targetOff = isFront ? 36 : -34;
+      var animOff = run.swapAnim > 0 ? Math.sin(run.swapAnim * Math.PI) * (isFront ? -70 : 70) * 0.5 : 0;
+      var cx = partyScreenX + targetOff + animOff;
+      var bob = run.grounded ? Math.abs(Math.sin(run.t * 11 + idx * 2)) * 7 : 0;
+      var size = isFront ? 92 : 82;
+      var feet = run.feetY - bob + (isFront ? 0 : -4);
+      ctx.save();
+      ctx.translate(cx, feet);
+      if (c.down) { ctx.rotate(-1.35); ctx.globalAlpha = 0.75; }
+      else if (!run.grounded) ctx.rotate(Math.max(-0.22, Math.min(0.3, run.vy * 0.00028)));
+      else ctx.rotate(Math.sin(run.t * 11 + idx * 2) * 0.06);
+      if (run.invulnT > 0 && isFront && Math.floor(run.t * 16) % 2 === 0) ctx.globalAlpha = 0.45;
+      // スーツ色のマフラー
+      ctx.fillStyle = c.stats.armor.color;
+      ctx.beginPath(); ctx.ellipse(0, -size * 0.52, size * 0.3, size * 0.13, 0, 0, 6.29); ctx.fill();
+      var img = imgGrachan;
+      if (img.complete && img.naturalWidth) {
+        var iw = size * 0.74, ih = size;
+        ctx.drawImage(img, -iw / 2, -ih, iw, ih);
+      }
+      // 武器
+      if (!c.down) {
+        ctx.font = (isFront ? 30 : 26) + 'px sans-serif';
+        ctx.textAlign = 'center';
+        var swing = c.swingT > 0 ? Math.sin((0.22 - c.swingT) / 0.22 * Math.PI) * 16 : 0;
+        ctx.fillText(c.stats.weapon.icon, size * 0.42 + swing, -size * 0.42);
+      }
+      ctx.restore();
+      // 名前
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText((isFront ? '▶' : '') + c.name, cx, feet - size - 8);
+    });
+
+    // 弾
+    run.projectiles.forEach(function (p) {
+      if (p.delay > 0) return;
+      var x = p.x - camX;
+      if (x < -80 || x > W + 80) return;
+      ctx.font = p.kind === 'bigbubble' ? '54px sans-serif' : p.kind === 'meteor' ? '34px sans-serif' : '24px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(p.kind === 'star' ? '⭐' : p.kind === 'bubble' || p.kind === 'bigbubble' ? '🫧' : '☄️', x, p.y + 8);
+    });
+    // パーティクル
+    run.particles.forEach(function (p) {
+      ctx.globalAlpha = Math.max(0, 1 - p.t / p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x - camX, p.y, p.size, 0, 6.29); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    // ダメージ表示
+    run.texts.forEach(function (t) {
+      ctx.globalAlpha = Math.max(0, 1 - t.t / 0.85);
+      ctx.fillStyle = t.color;
+      ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(t.str, t.x - camX, t.y);
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function runLoop(ts) {
+    if (!run || run.over) return;
+    if (!run.lastTs) run.lastTs = ts;
+    var dt = Math.min(0.033, (ts - run.lastTs) / 1000);
+    run.lastTs = ts;
+    update(dt);
+    if (run && !run.over) {
+      draw();
+      requestAnimationFrame(runLoop);
+    }
+  }
+
+  // ---------- 終了・リザルト ----------
+  function endRun(reason) {
+    if (!run || run.over) return;
+    run.over = true;
+    var dist = Math.floor(run.partyX / 50);
+    var expGain = Math.round(dist / 8 + run.kills * 3);
+    save.coins += run.coinsGot;
+    save.gems += run.gemsGot;
+    save.best = Math.max(save.best, dist);
+    save.exp += expGain;
+    var lvUps = 0;
+    while (save.exp >= expNeed(save.level)) {
+      save.exp -= expNeed(save.level);
+      save.level++; lvUps++;
+    }
+    localSave();
+    var cloudPromise = cloudSave(); // 1ゲーム終了時に自動でクラウド保存（GRAVITY内のみ）
+    SFX.result();
+    renderResult(reason, dist, expGain, lvUps, cloudPromise);
+  }
+  function renderResult(reason, dist, expGain, lvUps, cloudPromise) {
+    show('result');
+    reportScore(dist); // リザルト表示時点でスコア送信（1回だけ）
+    screens.result.innerHTML =
+      '<div class="gr-pad" style="justify-content:center">' +
+        '<div style="font-size:24px;font-weight:900;text-align:center">' + esc(reason) + '</div>' +
+        '<div class="gr-sub">到達距離</div>' +
+        '<div class="gr-result-num">' + dist + 'm</div>' +
+        (dist >= save.best && dist > 0 ? '<div style="text-align:center;font-weight:900;color:#ffd94d">🏆 ベスト記録！</div>' : '') +
+        '<div class="gr-card" style="margin:16px 0">' +
+          '<div class="gr-kv"><span>倒したグライム</span><span>' + run.kills + '体</span></div>' +
+          '<div class="gr-kv"><span>🪙 コイン</span><span>+' + run.coinsGot + '</span></div>' +
+          '<div class="gr-kv"><span>💎 ジェム</span><span>+' + run.gemsGot + '</span></div>' +
+          '<div class="gr-kv"><span>経験値</span><span>+' + expGain + (lvUps ? '　⭐レベルアップ！ Lv.' + save.level : '') + '</span></div>' +
+          '<div class="gr-kv" style="border-bottom:none"><span>ベスト</span><span>' + save.best + 'm</span></div>' +
+        '</div>' +
+        '<div id="gr-save-note" style="text-align:center;font-size:12px;opacity:.8;margin-bottom:12px">' +
+          (me.inGravity ? 'クラウドに保存中…' : '') + '</div>' +
+        '<button class="gr-btn" id="gr-again">🏃 もう一度走る</button>' +
+        '<button class="gr-btn sub" id="gr-result-home" style="margin-top:10px">ホームへ</button>' +
+      '</div>';
+    if (me.inGravity && cloudPromise) {
+      cloudPromise.then(function (ok) {
+        var note = document.getElementById('gr-save-note');
+        if (note) note.textContent = ok ? '☁️ クラウドに保存したよ' : 'クラウド保存に失敗したよ（ローカルには保存済み）';
+        loadPlayers(); // 相棒候補を最新化
+      });
+    }
+    document.getElementById('gr-again').onclick = function () { startRun(); };
+    document.getElementById('gr-result-home').onclick = renderHome;
+  }
+
+  // ---------- 入力 ----------
+  function bindInput() {
+    var runScreen = screens.run;
+    runScreen.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('button')) return;
+      e.preventDefault();
+      jump();
+    });
+    function bindBtn(id, fn) {
+      var b = document.getElementById(id);
+      b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); fn(); });
+    }
+    bindBtn('gr-swap', swapChars);
+    bindBtn('gr-retire', function () { if (run && !run.over) endRun('ゴール！'); });
+    bindBtn('gr-skill-front', function () { if (run) useSkill(frontChar()); });
+    bindBtn('gr-skill-back', function () { if (run) useSkill(backChar()); });
+    // ズーム防止
+    document.addEventListener('touchstart', function (e) {
+      if (e.touches.length > 1) e.preventDefault();
+    }, { passive: false });
+    var lastTouchEnd = 0;
+    document.addEventListener('touchend', function (e) {
+      var now = Date.now();
+      if (now - lastTouchEnd <= 300) e.preventDefault();
+      lastTouchEnd = now;
+    }, { passive: false });
+    document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  }
+
+  // ---------- 起動 ----------
+  window.startGame = function () {
+    buildDom();
+    bindInput();
+    screens.home.innerHTML = '<div class="gr-pad" style="justify-content:center;text-align:center">' +
+      '<div class="gr-title">GRAVITY<span class="x">×</span>RUNNERS</div>' +
+      '<div class="gr-sub" style="margin-top:14px">読み込み中…</div></div>';
+    show('home');
+    fetchMyInfo().then(function () {
+      var local = localLoad();
+      return cloudLoad().then(function (cloud) {
+        // タイムスタンプ比較で新しい方を採用
+        if (cloud && local) save = cloud.updatedAt >= local.updatedAt ? cloud : local;
+        else save = cloud || local || defaultSave();
+        save.name = me.name; save.portrait = me.portrait;
+        return loadPlayers();
+      });
+    }).then(function () {
+      resolvePartner();
+      renderHome();
+    }).catch(function () {
+      if (!save) save = defaultSave();
+      renderHome();
+    });
+  };
+})();
