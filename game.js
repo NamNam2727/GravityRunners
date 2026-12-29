@@ -176,7 +176,10 @@
   // 相棒に使われた分は使用用セーブに溜まり、ログイン時に値があれば
   // ポイントへ換えて、使用用セーブをクリアして保存する。
   // 同じユーザーからは1日1回まで（サーバー側でタイムスタンプ判定）。
+  var pendingUse = null;
   function claimUseReward() {
+    // 起動時にフレンド使用用セーブを確認し、値があれば受け取りポップアップを出す準備だけする。
+    // 実際に受け取るのはボタンが押された時（その時に使用用セーブをクリアして保存）。
     if (!me.inGravity || !me.uid) return Promise.resolve(0);
     var useKey = 'grunners-use:' + me.uid;
     return fetch(API + '/load?userId=' + encodeURIComponent(useKey))
@@ -184,18 +187,39 @@
       .then(function (j) {
         var d = (j && j.ok && j.data) ? j.data : null;
         var count = d ? Math.max(0, Math.floor(+d.count || 0)) : 0;
-        if (!count) return 0;
-        save.usedCount = (save.usedCount || 0) + count;
-        save.coins += count * 100;
-        localSave();
-        // 使用用セーブをクリアして保存（1日1回の判定用タイムスタンプは残す）
-        var cleared = { count: 0, lastBy: (d && d.lastBy) || {}, updatedAt: Date.now() };
-        return fetch(API + '/save', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId: useKey, data: cleared })
-        }).then(function () { return count; }); // 本体はローカルのみ。次回リザルト・ガチャ時にクラウドへ
+        if (count) pendingUse = { count: count, lastBy: (d && d.lastBy) || {} };
+        return count;
       })
       .catch(function () { return 0; });
+  }
+  function showClaimPopup() {
+    if (!pendingUse) return;
+    var count = pendingUse.count;
+    document.getElementById('gr-claim-msg').textContent = count + '人のグラ友と冒険したよ！';
+    var btn = document.getElementById('gr-claim-btn');
+    btn.textContent = (count * 100) + 'ポイント受け取る';
+    document.getElementById('gr-claim').classList.add('on');
+    btn.onclick = function () {
+      btn.disabled = true;
+      save.usedCount = (save.usedCount || 0) + count;
+      save.coins += count * 100;
+      localSave();
+      SFX.gem();
+      // 使用用セーブをクリアして保存（1日1回の判定用タイムスタンプは残す）。
+      // 本体はローカルのみ。次回リザルト・ガチャ時にクラウドへ。
+      var cleared = { count: 0, lastBy: pendingUse.lastBy, updatedAt: Date.now() };
+      pendingUse = null;
+      fetch(API + '/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: 'grunners-use:' + me.uid, data: cleared })
+      }).catch(function () { /* 次回起動時にまた出るだけ */ })
+        .then(function () {
+          document.getElementById('gr-claim').classList.remove('on');
+          btn.disabled = false;
+          toast((count * 100) + 'ポイント受け取った！');
+          renderHome();
+        });
+    };
   }
   function loadPlayers() {
     return fetch(API + '/list?prefix=' + encodeURIComponent(CLOUD_PREFIX) + '&limit=100')
@@ -336,6 +360,8 @@
     '.gr-equipbottom{flex:1;display:flex;gap:12px;min-height:0;margin-top:8px}',
     '.gr-equipbottom .gr-chardesc{flex:0 0 42%;overflow-y:auto}',
     '.gr-nameitem .nic{display:inline-block;width:30px;text-align:center;vertical-align:middle;margin-right:4px}',
+    '#gr-claim{position:fixed;inset:0;z-index:65;display:none;background:rgba(8,10,30,.62)}',
+    '#gr-claim.on{display:block}',
     '#gr-gacha-fx{position:fixed;inset:0;z-index:70;display:none;background:radial-gradient(ellipse at 50% 65%,#2c3a7d 0%,#141b3d 55%,#0a0e26 100%)}',
     '#gr-gacha-fx.on{display:block}',
     '#gr-gacha-fx canvas{position:absolute;inset:0;width:100%;height:100%}',
@@ -445,6 +471,11 @@
         '</div>' +
         '<div class="gr-screen" id="gr-result"></div>' +
         '<button id="gr-sound" aria-label="音のON/OFF">🔊</button>' +
+        '<div id="gr-claim"><div class="gr-gacha-card show" style="top:46%">' +
+          '<div style="font-size:44px">🤝</div>' +
+          '<div id="gr-claim-msg" style="font-weight:900;font-size:19px;line-height:1.6;margin:10px 0 16px"></div>' +
+          '<button class="gr-btn" id="gr-claim-btn"></button>' +
+        '</div></div>' +
         '<div id="gr-gacha-fx"><canvas id="gr-gacha-canvas"></canvas>' +
           '<div class="gr-gacha-card" id="gr-gacha-card"></div>' +
           '<div class="gr-gacha-btns" id="gr-gacha-btns">' +
@@ -2256,6 +2287,7 @@
     }).then(function () {
       resolvePartner();
       renderHome();
+      showClaimPopup();
     }).catch(function () {
       if (!save) save = defaultSave();
       renderHome();
