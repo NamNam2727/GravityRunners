@@ -331,7 +331,7 @@
     '.gr-equiprow{display:flex;align-items:center;gap:8px;word-break:keep-all;overflow-wrap:anywhere;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.2);border-radius:12px;padding:8px 10px;margin-bottom:6px;font-weight:800;font-size:14px}',
     '.gr-nameitem{display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.2);border-radius:12px;padding:12px;margin-bottom:8px;color:#fff;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit}',
     '.gr-nameitem.sel{border-color:#ffd94d;background:rgba(255,217,77,.22)}',
-    '.gr-equiptop{flex:0 0 46%;display:flex;flex-direction:column;align-items:center;min-height:0}',
+    '.gr-equiptop{flex:0 0 32%;display:flex;flex-direction:column;align-items:center;min-height:0}',
     '.gr-equiptop .gr-preview{width:100%;max-width:none;flex:1;min-height:0}',
     '.gr-equipbottom{flex:1;display:flex;gap:12px;min-height:0;margin-top:8px}',
     '.gr-equipbottom .gr-chardesc{flex:0 0 42%;overflow-y:auto}',
@@ -532,7 +532,7 @@
     var w = findById(WEAPONS, preview.weaponId || save.equip.weapon);
     var isGun = w.kind === 'shot' || w.kind === 'spread' || w.kind === 'homing';
     var wide = W > 340;
-    var size = wide ? 200 : 190;
+    var size = wide ? 175 : 190;
     var cx = wide ? W * 0.2 : W * 0.44, feet = H - 26 + Math.sin(t * 2.2) * 3;
     // 影
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
@@ -774,7 +774,7 @@
       '<div class="gr-pad" style="overflow:hidden">' +
         '<div style="font-size:20px;font-weight:900;text-align:center">🎒 装備変更</div>' +
         '<div class="gr-equiptop">' +
-          '<canvas class="gr-preview" id="gr-preview-equip" width="560" height="300"></canvas>' +
+          '<canvas class="gr-preview" id="gr-preview-equip" width="560" height="260"></canvas>' +
         '</div>' +
         '<div class="gr-equipbottom">' +
           '<div class="gr-chardesc">' + desc + '</div>' +
@@ -845,7 +845,7 @@
         '<div style="font-size:20px;font-weight:900;text-align:center">🔨 強化</div>' +
         statLineHtml() +
         '<div class="gr-equiptop">' +
-          '<canvas class="gr-preview" id="gr-preview-enhance" width="560" height="300"></canvas>' +
+          '<canvas class="gr-preview" id="gr-preview-enhance" width="560" height="260"></canvas>' +
         '</div>' +
         '<div class="gr-equipbottom">' +
           '<div class="gr-chardesc">' + desc + '</div>' +
