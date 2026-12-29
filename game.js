@@ -1319,8 +1319,8 @@
         } else {
           armAng = (isGun ? 0.28 : 0.72) + Math.sin(run.t * 11 + idx * 2) * 0.07;
         }
-        var shX = size * 0.18, shY = -size * 0.44;
-        var armLen = size * 0.36;
+        var shX = size * 0.22, shY = -size * 0.33;
+        var armLen = size * 0.34;
         // 腕画像（肩→手が右上方向を向いた絵を回転させる）
         if (imgArm.complete && imgArm.naturalWidth) {
           ctx.save();
