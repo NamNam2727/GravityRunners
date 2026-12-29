@@ -1311,7 +1311,15 @@
     var list;
     if (tabKey === 'following') list = players.filter(function (p) { return isFollowing(p.uid); });
     else if (tabKey === 'followers') list = players.filter(function (p) { return p.follow && me.uid && p.follow.indexOf(me.uid) >= 0; });
-    else list = players.slice().sort(function (a, b) { return (b.best || 0) - (a.best || 0); });
+    else {
+      list = players.slice().sort(function (a, b) { return (b.best || 0) - (a.best || 0); });
+      // 相棒中のフレンドをフォローしていなければ、おすすめの一番上に
+      if (save.partnerUid && !isFollowing(save.partnerUid)) {
+        list.sort(function (a, b) {
+          return (b.uid === save.partnerUid ? 1 : 0) - (a.uid === save.partnerUid ? 1 : 0);
+        });
+      }
+    }
 
     var html = '<div class="gr-pad">' +
       '<div style="font-size:22px;font-weight:900;text-align:center">👥 フレンド</div>' +
@@ -1332,7 +1340,9 @@
       var w = findById(WEAPONS, p.equip.weapon);
       var isPartner = save.partnerUid === p.uid;
       html += '<div class="gr-item">' + portraitImg(p) +
-        '<div class="grow"><div class="nm">' + esc(p.name) + '</div>' +
+        '<div class="grow"><div class="nm">' + esc(p.name) +
+        (isPartner ? ' <span style="background:#ffd94d;color:#5a3b00;font-size:11px;font-weight:900;border-radius:8px;padding:2px 7px;vertical-align:2px">🤝 相棒中</span>' : '') +
+        '</div>' +
         '<div class="ds">Lv.' + p.level + '　' + weaponImgTag(w, 18) + ' ' + esc(w.name) + '　🏆' + (p.best || 0) + 'm<br>' +
         'フォロワー ' + followerCount(p.uid) + '人　使われた ' + (p.usedCount || 0) + '回</div></div>' +
         '<div style="display:flex;flex-direction:column;gap:6px">' +
@@ -2382,23 +2392,46 @@
         '<div class="gr-sub">到達距離</div>' +
         '<div class="gr-result-num">' + dist + 'm</div>' +
         (dist >= save.best && dist > 0 ? '<div style="text-align:center;font-weight:900;color:#ffd94d">🏆 ベスト記録！</div>' : '') +
-        '<div class="gr-card" style="margin:16px 0">' +
-          '<div class="gr-kv"><span>倒したグライム</span><span>' + run.kills + '体</span></div>' +
-          '<div class="gr-kv"><span>' + currencyTag('point', 22) + ' ポイント</span><span>+' + run.coinsGot + '</span></div>' +
-          '<div class="gr-kv"><span>' + currencyTag('hoshi', 22) + ' 星粒</span><span>+' + run.gemsGot + '</span></div>' +
-          '<div class="gr-kv"><span>経験値</span><span>+' + expGain + (lvUps ? '　⭐レベルアップ！ Lv.' + save.level : '') + '</span></div>' +
-          '<div class="gr-kv" style="border-bottom:none"><span>ベスト</span><span>' + save.best + 'm</span></div>' +
+        '<div class="gr-card" style="margin:14px 0;display:grid;grid-template-columns:1fr 1fr;gap:8px 14px">' +
+          '<div>倒したグライム<br><b>' + run.kills + '体</b></div>' +
+          '<div>' + currencyTag('point', 20) + ' ポイント<br><b>+' + run.coinsGot + '</b></div>' +
+          '<div>' + currencyTag('hoshi', 20) + ' 星粒<br><b>+' + run.gemsGot + '</b></div>' +
+          '<div>経験値<br><b>+' + expGain + (lvUps ? ' ⭐Lv.' + save.level : '') + '</b></div>' +
+          '<div>ベスト<br><b>' + save.best + 'm</b></div>' +
+          '<div>相棒<br><b>' + esc(partner.name) + '</b></div>' +
         '</div>' +
+        ((partner && partner.uid && !partner.npc && !isFollowing(partner.uid))
+          ? '<div class="gr-card" id="gr-result-follow" style="margin:0 0 14px;display:flex;align-items:center;gap:10px">' +
+              portraitImg(partner) +
+              '<div style="flex:1;min-width:0"><div style="font-weight:900">' + esc(partner.name) + '</div>' +
+              '<div style="font-size:12px;opacity:.88">一緒に走ってくれたよ。フォローする？</div></div>' +
+              '<div style="display:flex;flex-direction:column;gap:6px">' +
+                '<button class="gr-mini" id="gr-follow-yes">フォローする</button>' +
+                '<button class="gr-mini ghost" id="gr-follow-no">今はしない</button>' +
+              '</div></div>'
+          : '') +
         '<div id="gr-save-note" style="text-align:center;font-size:12px;opacity:.8;margin-bottom:12px">' +
           (me.inGravity ? 'クラウドに保存中…' : '') + '</div>' +
-        '<button class="gr-btn" id="gr-again">🏃 もう一度走る</button>' +
-        '<button class="gr-btn sub" id="gr-result-home" style="margin-top:10px">ホームへ</button>' +
+        '<button class="gr-btn" id="gr-again" style="align-self:flex-start;width:66%">🏃 もう一度走る</button>' +
+        '<button class="gr-btn sub" id="gr-result-home" style="align-self:flex-start;width:66%;margin-top:10px">ホームへ</button>' +
       '</div>';
     if (me.inGravity && cloudPromise) {
       cloudPromise.then(function (ok) {
         var note = document.getElementById('gr-save-note');
         if (note) note.textContent = ok ? '☁️ クラウドに保存したよ' : 'クラウド保存に失敗したよ（ローカルには保存済み）';
       });
+    }
+    var followYes = document.getElementById('gr-follow-yes');
+    if (followYes) {
+      followYes.onclick = function () {
+        if (save.follow.indexOf(partner.uid) < 0) save.follow.push(partner.uid);
+        localSave(); SFX.gem();
+        document.getElementById('gr-result-follow').innerHTML =
+          '<div style="font-weight:900">🤝 ' + esc(partner.name) + ' をフォローしたよ！</div>';
+      };
+      document.getElementById('gr-follow-no').onclick = function () {
+        document.getElementById('gr-result-follow').style.display = 'none';
+      };
     }
     document.getElementById('gr-again').onclick = function () { startRun(); };
     document.getElementById('gr-result-home').onclick = renderHome;
