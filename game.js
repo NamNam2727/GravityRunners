@@ -994,23 +994,45 @@
     document.getElementById('gr-gacha-10').onclick = function () { doGacha(gachaKind, 10); };
     // 左右スライドで切り替え、真ん中タップで一覧
     var stage = document.getElementById('gr-gacha-stage');
-    var startX = null, moved = false;
-    stage.addEventListener('pointerdown', function (e) { startX = e.clientX; moved = false; });
+    var banners = stage.querySelectorAll('.gr-gacha-banner');
+    var startX = null, moved = false, dragX = 0;
+    function applyDrag(dx, animate) {
+      banners.forEach(function (b) {
+        b.style.transition = animate ? '' : 'none';
+        var base = b.classList.contains('peek-left') ? -62 : b.classList.contains('peek-right') ? 62 : 0;
+        var scale = b.classList.contains('active') ? 1 - Math.min(0.18, Math.abs(dx) / 900) : 0.82 + Math.min(0.18, Math.abs(dx) / 900);
+        b.style.transform = 'translate(calc(-50% + ' + base + 'vw + ' + dx + 'px),-50%) scale(' + scale + ')';
+        b.style.opacity = b.classList.contains('active') ? String(1 - Math.min(0.5, Math.abs(dx) / 420)) : String(0.45 + Math.min(0.5, Math.abs(dx) / 420));
+      });
+    }
+    stage.addEventListener('pointerdown', function (e) {
+      startX = e.clientX; moved = false; dragX = 0;
+      stage.setPointerCapture && e.pointerId !== undefined && stage.setPointerCapture(e.pointerId);
+    });
     stage.addEventListener('pointermove', function (e) {
       if (startX === null) return;
-      if (Math.abs(e.clientX - startX) > 24) moved = true;
+      dragX = e.clientX - startX;
+      if (Math.abs(dragX) > 8) moved = true;
+      // 端では引っ張りに抵抗感を付ける
+      var resist = ((gachaKind === 'weapon' && dragX > 0) || (gachaKind === 'passive' && dragX < 0)) ? 0.45 : 1;
+      applyDrag(dragX * resist, false);
     });
-    stage.addEventListener('pointerup', function (e) {
+    function endDrag() {
       if (startX === null) return;
-      var dx = e.clientX - startX;
-      startX = null;
-      if (Math.abs(dx) > 42) {
+      var dx = dragX;
+      startX = null; dragX = 0;
+      if (Math.abs(dx) > 56) {
         gachaKind = dx < 0 ? 'passive' : 'weapon';
-        SFX.swap(); renderGacha();
-      } else if (!moved) {
-        openGachaList(gachaKind);
+        SFX.swap();
+        applyDrag(dx < 0 ? -window.innerWidth * 0.62 : window.innerWidth * 0.62, true);
+        setTimeout(renderGacha, 240);
+      } else {
+        applyDrag(0, true);
+        if (!moved) openGachaList(gachaKind);
       }
-    });
+    }
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
     show('gacha');
   }
   function openGachaList(kind) {
@@ -1030,7 +1052,7 @@
           }).join('') +
         '</div>' +
         '<div id="gr-gacha-detail" style="text-align:left;font-size:13px;line-height:1.65;margin-top:14px;min-height:64px;opacity:.95">アイコンをタップすると詳細が出るよ。</div>' +
-        '<button class="gr-btn sub" id="gr-gacha-list-close" style="margin-top:10px">閉じる</button>' +
+        '<button id="gr-gacha-list-close" aria-label="閉じる" style="position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(20,24,60,.75);color:#fff;font-size:18px;font-weight:900;cursor:pointer">✕</button>' +
       '</div>';
     box.classList.add('on');
     box.querySelectorAll('[data-gitem]').forEach(function (b) {
