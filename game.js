@@ -2589,7 +2589,7 @@
   // ---------- アカウント連携（GRAVITY外） ----------
   // 投稿画面へ誘導→ハッシュタグ投稿を検索して本人確認する。ID手入力は不可。
   var LINK_KEY = 'gravityRunnersLink';
-  var LINK_TAG = 'GRAVITY×RUNNERSアカウント連携';
+  var LINK_TAG = 'GRAVITYxRUNNERSアカウント連携';
   function loadLink() {
     try {
       var d = JSON.parse(localStorage.getItem(LINK_KEY) || 'null');
