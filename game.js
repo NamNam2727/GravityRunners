@@ -803,9 +803,6 @@
               '<span>' + esc(myW.name) + (wlv > 1 ? ' <b>+' + (wlv - 1) + '</b>' : '') + '</span></div>' +
             '<div class="gr-sidehead">パッシブ（' + save.equip.passives.length + '/' + MAX_PASSIVES + '）</div>' +
             passiveHtml +
-            '<div class="gr-sidehead">相棒</div>' +
-            '<div class="gr-equiprow">' + portraitImg(partner) +
-              '<span>' + esc(partner.name) + '<br><small style="opacity:.8">Lv.' + partner.level + '</small></span></div>' +
           '</div>' +
         '</div>' +
       '</div>' + navHtml('');
