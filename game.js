@@ -1331,6 +1331,13 @@
     document.getElementById('gr-gacha-list-close').onclick = function () { box.classList.remove('on'); };
     box.onclick = function (e) { if (e.target === box) box.classList.remove('on'); };
   }
+  function dupCapped(kind, item, lv) {
+    if (kind === 'weapon') return item.id === 'first_aid_kit' && lv >= 8; // 回復量60%上限
+    if (item.id === 'speed_star') return lv >= 9; // 攻撃間隔-50%上限
+    if (item.id === 'quick_recast') return lv >= 6; // リキャスト-60%上限
+    if (item.id === 'crit_star') return lv >= 20; // 確率100%上限
+    return false;
+  }
   function doGacha(kind, count) {
     count = count || 1;
     if (save.gems < count) return;
@@ -1342,9 +1349,11 @@
       var ownedList = save.owned[kind];
       var isNew = ownedList.indexOf(item.id) < 0;
       var lvMap = kind === 'weapon' ? save.skillLv : save.passiveLv;
+      var refund = false;
       if (isNew) ownedList.push(item.id);
+      else if (dupCapped(kind, item, weaponLvOf(lvMap, item.id))) { refund = true; save.gems += 1; }
       else lvMap[item.id] = weaponLvOf(lvMap, item.id) + 1;
-      results.push({ item: item, isNew: isNew, lv: weaponLvOf(lvMap, item.id) });
+      results.push({ item: item, isNew: isNew, refund: refund, lv: weaponLvOf(lvMap, item.id) });
     }
     localSave(); // ガチャはローカル保存のみ（クラウドはリザルト時）
     playGachaFx(kind, results, 0);
@@ -1366,6 +1375,7 @@
     card.innerHTML =
       (results.length > 1 ? '<div style="font-size:12px;opacity:.85;font-weight:800">' + (idx + 1) + ' / ' + results.length + '</div>' : '') +
       (res.isNew ? '<div style="font-weight:900;color:#ffd94d;font-size:20px;text-shadow:0 0 12px rgba(255,217,77,.8)">NEW!</div>'
+             : res.refund ? '<div style="font-weight:900;color:#ffe9a8">上限のため星粒1個返金！</div>'
              : '<div style="font-weight:900;color:#bfe9ff">ダブり！' + (kind === 'weapon' ? 'スキル強化' : '強化された') + '</div>') +
       '<div style="margin:12px 0 6px">' + (kind === 'weapon' ? weaponImgTag(item, 96) : '<span style="font-size:72px">' + item.icon + '</span>') + '</div>' +
       '<div style="font-weight:900;font-size:21px">' + esc(item.name) + (res.lv > 1 ? ' ' + (kind === 'weapon' ? 'スキルLv.' : 'Lv.') + res.lv : '') + '</div>' +
