@@ -1269,7 +1269,7 @@
           armAng = (isGun ? 0.28 : 0.72) + Math.sin(run.t * 11 + idx * 2) * 0.07;
         }
         var shX = size * 0.18, shY = -size * 0.44;
-        var armLen = size * 0.4;
+        var armLen = size * 0.36;
         // 腕画像（肩→手が右上方向を向いた絵を回転させる）
         if (imgArm.complete && imgArm.naturalWidth) {
           ctx.save();
@@ -1285,7 +1285,7 @@
         var handY = shY + Math.sin(handAng) * armLen;
         var wimg = imgWeapons[wpn.id];
         if (wimg && wimg.complete && wimg.naturalWidth) {
-          var wsize = size * (wpn.kind === 'smash' ? 0.86 : wpn.kind === 'melee' || wpn.kind === 'homing' ? 0.8 : 0.66);
+          var wsize = size * (wpn.kind === 'smash' ? 0.78 : wpn.kind === 'melee' || wpn.kind === 'homing' ? 0.72 : 0.6);
           var ww = wsize, wh = wsize * wimg.naturalHeight / wimg.naturalWidth;
           ctx.save();
           ctx.translate(handX, handY);
