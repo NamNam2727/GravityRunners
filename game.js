@@ -1214,86 +1214,6 @@
     SFX.result();
     renderResult(reason, dist, expGain, lvUps, cloudPromise);
   }
-  // ---------- フィード画像投稿テスト（SDK 1.0.9） ----------
-  function makeShareImage(dist) {
-    var c = document.createElement('canvas'); c.width = 720; c.height = 720;
-    var g = c.getContext('2d');
-    var grad = g.createLinearGradient(0, 0, 0, 720);
-    grad.addColorStop(0, '#2b1055'); grad.addColorStop(0.6, '#7597de'); grad.addColorStop(1, '#f7b267');
-    g.fillStyle = grad; g.fillRect(0, 0, 720, 720);
-    g.fillStyle = 'rgba(255,255,255,.9)';
-    for (var i = 0; i < 60; i++) g.fillRect(Math.random() * 720, Math.random() * 420, 3, 3);
-    g.fillStyle = '#3d2b5c'; g.fillRect(0, 600, 720, 120);
-    g.fillStyle = '#ffd94d'; g.fillRect(0, 600, 720, 6);
-    if (imgGrachan.complete) g.drawImage(imgGrachan, 120, 330, 197, 270);
-    if (imgGraime.complete) g.drawImage(imgGraime, 430, 420, 230, 180);
-    g.textAlign = 'center';
-    g.fillStyle = '#ffffff';
-    g.font = '900 54px sans-serif';
-    g.fillText('GRAVITY×RUNNERS', 360, 110);
-    g.font = '900 120px sans-serif';
-    g.fillStyle = '#ffd94d';
-    g.fillText(dist + 'm', 360, 260);
-    g.font = '700 34px sans-serif';
-    g.fillStyle = '#ffffff';
-    g.fillText('グライムを ' + run.kills + '体 たおした！', 360, 680);
-    return c.toDataURL('image/jpeg', 0.85);
-  }
-  function feedTestHtml() {
-    var has = !!(window.AgentSDK && window.AgentSDK.feed && window.AgentSDK.feed.uploadFeed);
-    return '<div class="gr-card" style="margin-top:16px">' +
-      '<div style="font-weight:900;margin-bottom:8px">📷 画像付き投稿テスト</div>' +
-      (has
-        ? '<div style="font-size:12px;opacity:.85;margin-bottom:8px">Aから順に1つずつ試してね。成功したらそこで止めて、表示された返事を教えて。</div>' +
-          '<button class="gr-btn sub" id="gr-feed-a" style="margin-bottom:8px">テストA（content＋画像URL形式）</button>' +
-          '<button class="gr-btn sub" id="gr-feed-b" style="margin-bottom:8px">テストB（text＋画像そのまま）</button>' +
-          '<button class="gr-btn sub" id="gr-feed-c" style="margin-bottom:8px">テストC（text＋画像リスト）</button>' +
-          '<button class="gr-btn sub" id="gr-feed-list">自分の投稿一覧を取るテスト</button>'
-        : '<div style="font-size:12px;opacity:.85">この環境では投稿機能が使えないよ（GRAVITYアプリ内＋SDK 1.0.9が必要）。</div>') +
-      '<div id="gr-feed-note" style="font-size:11px;white-space:pre-wrap;word-break:break-all;margin-top:10px;opacity:.9"></div>' +
-    '</div>';
-  }
-  function feedNote(msg) {
-    var el = document.getElementById('gr-feed-note');
-    if (el) el.textContent = msg;
-  }
-  function withTimeout(p, ms) {
-    return Promise.race([p, new Promise(function (_, rej) {
-      setTimeout(function () { rej(new Error('返事なし（' + (ms / 1000) + '秒タイムアウト）')); }, ms);
-    })]);
-  }
-  function bindFeedTest(dist) {
-    if (!(window.AgentSDK && window.AgentSDK.feed && window.AgentSDK.feed.uploadFeed)) return;
-    var text = 'GRAVITY×RUNNERSで' + dist + 'm走った！グライムを' + run.kills + '体たおしたよ🏃';
-    function tryUpload(label, makePayload) {
-      feedNote(label + ' 送信中…');
-      var dataUrl;
-      try { dataUrl = makeShareImage(dist); } catch (e) { feedNote(label + ' 画像生成失敗: ' + e.message); return; }
-      withTimeout(window.AgentSDK.feed.uploadFeed(makePayload(dataUrl)), 10000)
-        .then(function (res) {
-          feedNote(label + ' 返事: ' + JSON.stringify(res).slice(0, 500));
-        })
-        .catch(function (e) {
-          feedNote(label + ' 失敗: ' + (e && e.message ? e.message : String(e)));
-        });
-    }
-    document.getElementById('gr-feed-a').onclick = function () {
-      tryUpload('テストA', function (d) { return { content: text, image: d }; });
-    };
-    document.getElementById('gr-feed-b').onclick = function () {
-      tryUpload('テストB', function (d) { return { text: text, image: d.split(',')[1] }; });
-    };
-    document.getElementById('gr-feed-c').onclick = function () {
-      tryUpload('テストC', function (d) { return { text: text, images: [d] }; });
-    };
-    document.getElementById('gr-feed-list').onclick = function () {
-      feedNote('投稿一覧 取得中…');
-      withTimeout(window.AgentSDK.feed.getMyFeedList(), 10000)
-        .then(function (res) { feedNote('投稿一覧 返事: ' + JSON.stringify(res).slice(0, 500)); })
-        .catch(function (e) { feedNote('投稿一覧 失敗: ' + (e && e.message ? e.message : String(e))); });
-    };
-  }
-
   function renderResult(reason, dist, expGain, lvUps, cloudPromise) {
     show('result');
     reportScore(dist); // リザルト表示時点でスコア送信（1回だけ）
@@ -1314,7 +1234,6 @@
           (me.inGravity ? 'クラウドに保存中…' : '') + '</div>' +
         '<button class="gr-btn" id="gr-again">🏃 もう一度走る</button>' +
         '<button class="gr-btn sub" id="gr-result-home" style="margin-top:10px">ホームへ</button>' +
-        feedTestHtml() +
       '</div>';
     if (me.inGravity && cloudPromise) {
       cloudPromise.then(function (ok) {
@@ -1325,7 +1244,6 @@
     }
     document.getElementById('gr-again').onclick = function () { startRun(); };
     document.getElementById('gr-result-home').onclick = renderHome;
-    bindFeedTest(dist);
   }
 
   // ---------- 入力 ----------
