@@ -986,9 +986,7 @@
           '<span data-gtab="passive" style="cursor:pointer;' + (!isW ? 'color:#ffd94d;text-shadow:0 0 12px rgba(255,217,77,.8)' : 'opacity:.55') + '">パッシブ</span>' +
         '</div>' +
         '<div id="gr-gacha-stage">' +
-          gachaBannerHtml(isW ? 'passive' : 'weapon', false).replace('gr-gacha-banner', 'gr-gacha-banner peek-left') +
-          gachaBannerHtml(gachaKind, true) +
-          gachaBannerHtml(isW ? 'passive' : 'weapon', false).replace('gr-gacha-banner', 'gr-gacha-banner peek-right') +
+          gachaBannerHtml('weapon', isW) + gachaBannerHtml('passive', !isW) +
         '</div>' +
         '<div style="text-align:center;font-size:12px;opacity:.85;margin:2px 0 8px">← スライドで切り替え →　ダブったら強化されるよ</div>' +
         '<div style="display:flex;gap:12px">' +
@@ -1009,13 +1007,23 @@
     var startX = null, moved = false, dragX = 0;
     function applyDrag(dx, animate) {
       banners.forEach(function (b) {
+        var kind = b.getAttribute('data-gbanner');
+        var active = kind === gachaKind;
+        b.classList.toggle('active', active);
         b.style.transition = animate ? '' : 'none';
-        var base = b.classList.contains('peek-left') ? -62 : b.classList.contains('peek-right') ? 62 : 0;
-        var scale = b.classList.contains('active') ? 1 - Math.min(0.18, Math.abs(dx) / 900) : 0.82 + Math.min(0.18, Math.abs(dx) / 900);
+        var base = active ? 0 : (kind === 'weapon' ? -62 : 62);
+        var scale = active ? 1 - Math.min(0.18, Math.abs(dx) / 900) : 0.82 + Math.min(0.18, Math.abs(dx) / 900);
         b.style.transform = 'translate(calc(-50% + ' + base + 'vw + ' + dx + 'px),-50%) scale(' + scale + ')';
-        b.style.opacity = b.classList.contains('active') ? String(1 - Math.min(0.5, Math.abs(dx) / 420)) : String(0.45 + Math.min(0.5, Math.abs(dx) / 420));
+        b.style.opacity = active ? String(1 - Math.min(0.5, Math.abs(dx) / 420)) : String(0.45 + Math.min(0.5, Math.abs(dx) / 420));
+      });
+      screens.gacha.querySelectorAll('[data-gtab]').forEach(function (el) {
+        var on = el.getAttribute('data-gtab') === gachaKind;
+        el.style.color = on ? '#ffd94d' : '';
+        el.style.opacity = on ? '1' : '.55';
+        el.style.textShadow = on ? '0 0 12px rgba(255,217,77,.8)' : '';
       });
     }
+    applyDrag(0, false);
     stage.addEventListener('pointerdown', function (e) {
       startX = e.clientX; moved = false; dragX = 0;
       stage.setPointerCapture && e.pointerId !== undefined && stage.setPointerCapture(e.pointerId);
@@ -1036,7 +1044,7 @@
       if ((gachaKind === 'weapon' && dx < -56) || (gachaKind === 'passive' && dx > 56)) {
         gachaKind = dx < 0 ? 'passive' : 'weapon';
         SFX.swap();
-        renderGacha();
+        applyDrag(0, true); // 再描画せず、そのまま滑らかに中央へ
       } else {
         applyDrag(0, true);
         if (!moved) openGachaList(gachaKind);
