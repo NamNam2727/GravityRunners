@@ -371,7 +371,7 @@
   function portraitImg(p, cls) {
     var st = 'width:44px;height:44px;border-radius:50%;object-fit:cover;background:#dfe8ff;flex:none';
     if (p && p.portrait) return '<img class="' + (cls || 'ic') + '" src="' + esc(p.portrait) + '" alt="" style="' + st + '">';
-    return '<img class="' + (cls || 'ic') + '" src="' + IMG.grachan + '" alt="" style="' + st + ';object-fit:contain">';
+    return '<img class="' + (cls || 'ic') + '" src="' + (IMG.grachan_home || IMG.grachan) + '" alt="" style="' + st + ';object-fit:contain">';
   }
   function renderHome() {
     resolvePartner();
@@ -382,7 +382,7 @@
         '<div class="gr-title">GRAVITY<span class="x">×</span>RUNNERS</div>' +
         '<div class="gr-sub">2人で走って、グライムをなぎ倒そう！</div>' +
         '<div class="gr-statbar"><span>⭐ Lv.' + save.level + '</span><span>🪙 ' + save.coins + '</span><span>💎 ' + save.gems + '</span><span>🏆 ' + save.best + 'm</span></div>' +
-        '<div style="text-align:center;margin:2px 0 8px"><img src="' + IMG.grachan + '" style="height:92px" alt="">' +
+        '<div style="text-align:center;margin:2px 0 8px"><img src="' + (IMG.grachan_home || IMG.grachan) + '" style="height:92px" alt="">' +
         '<img src="' + IMG.graime + '" style="height:64px;margin-left:6px" alt=""></div>' +
         '<div class="gr-card" style="margin-bottom:10px">' +
           '<div style="display:flex;align-items:center;gap:10px">' + portraitImg({ portrait: me.portrait }) +
@@ -1319,21 +1319,31 @@
         } else {
           armAng = (isGun ? 0.28 : 0.72) + Math.sin(run.t * 11 + idx * 2) * 0.07;
         }
-        var shX = size * 0.22, shY = -size * 0.33;
-        var armLen = size * 0.34;
-        // 腕画像（肩→手が右上方向を向いた絵を回転させる）
-        if (imgArm.complete && imgArm.naturalWidth) {
-          ctx.save();
-          ctx.translate(shX, shY);
-          ctx.rotate(armAng);
-          var aw = armLen * 1.28, ah = aw * imgArm.naturalHeight / imgArm.naturalWidth;
-          ctx.drawImage(imgArm, -aw * 0.16, -ah * 0.82, aw, ah);
-          ctx.restore();
-        }
-        // 手の位置に武器
-        var handAng = armAng - 0.78; // 腕画像の手方向（右上）との差分
+        var shX = size * 0.2, shY = -size * 0.34;
+        var armLen = size * 0.3;
+        var handAng = armAng - 0.78;
         var handX = shX + Math.cos(handAng) * armLen;
         var handY = shY + Math.sin(handAng) * armLen;
+        // 元画像と同じ形の腕（白く平たい、黒い輪郭）を肩から手まで描く
+        var px = -Math.sin(handAng), py = Math.cos(handAng);
+        var w0 = size * 0.075, w1 = size * 0.055;
+        ctx.beginPath();
+        ctx.moveTo(shX + px * w0, shY + py * w0);
+        ctx.quadraticCurveTo(
+          (shX + handX) / 2 + px * w0 * 1.15, (shY + handY) / 2 + py * w0 * 1.15,
+          handX + px * w1, handY + py * w1);
+        ctx.quadraticCurveTo(
+          handX + Math.cos(handAng) * w1 * 1.6, handY + Math.sin(handAng) * w1 * 1.6,
+          handX - px * w1, handY - py * w1);
+        ctx.quadraticCurveTo(
+          (shX + handX) / 2 - px * w0 * 1.15, (shY + handY) / 2 - py * w0 * 1.15,
+          shX - px * w0, shY - py * w0);
+        ctx.closePath();
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = Math.max(2, size * 0.022);
+        ctx.strokeStyle = '#23232e';
+        ctx.stroke();
         var wimg = imgWeapons[wpn.id];
         if (wimg && wimg.complete && wimg.naturalWidth) {
           var wsize = size * (wpn.kind === 'smash' ? 0.78 : wpn.kind === 'melee' || wpn.kind === 'homing' ? 0.72 : 0.6);
