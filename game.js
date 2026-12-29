@@ -480,8 +480,10 @@
   ];
   function navHtml(active) {
     return '<div class="gr-bottomnav">' + NAV.map(function (n) {
-      return '<button class="gr-navbtn' + (n.key === active ? ' on' : '') + '" data-nav="' + n.key + '">' +
-        '<span class="ic">' + n.icon + '</span>' + n.label + '</button>';
+      var key = n.key, label = n.label, icon = n.icon;
+      if (n.key === 'prep' && active !== '') { key = 'home'; label = 'ホーム'; icon = '🏠'; }
+      return '<button class="gr-navbtn' + (n.key === active ? ' on' : '') + '" data-nav="' + key + '">' +
+        '<span class="ic">' + icon + '</span>' + label + '</button>';
     }).join('') + '</div>';
   }
   function bindNav(container) {
@@ -492,6 +494,7 @@
         if (k === 'equip') renderEquip('weapon');
         else if (k === 'enhance') renderEnhance();
         else if (k === 'prep') renderPrep();
+        else if (k === 'home') renderHome();
         else if (k === 'gacha') renderGacha();
         else if (k === 'friends') renderFriends('following');
       };
