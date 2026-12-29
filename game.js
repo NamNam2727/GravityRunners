@@ -72,7 +72,7 @@
       weaponLv: {}, passiveLv: {},
       owned: { weapon: ['star_blade'], passive: ['star_badge'] },
       equip: { weapon: 'star_blade', passives: ['star_badge'] },
-      follow: [], partnerUid: null
+      follow: [], followers: [], partnerUid: null
     };
   }
   function sanitizeSave(d) {
@@ -117,6 +117,7 @@
       return s.owned.passive.indexOf(id) >= 0 && arr.indexOf(id) === i;
     }).slice(0, MAX_PASSIVES);
     if (Array.isArray(d.follow)) s.follow = d.follow.filter(function (x) { return typeof x === 'string'; }).slice(0, 200);
+    if (Array.isArray(d.followers)) s.followers = d.followers.filter(function (x) { return typeof x === 'string'; }).slice(0, 500);
     s.partnerUid = typeof d.partnerUid === 'string' ? d.partnerUid : null;
     return s;
   }
@@ -187,7 +188,19 @@
       .then(function (j) {
         var d = (j && j.ok && j.data) ? j.data : null;
         var count = d ? Math.max(0, Math.floor(+d.count || 0)) : 0;
-        if (count) pendingUse = { count: count, lastBy: (d && d.lastBy) || {} };
+        if (d && save) {
+          var changed = false;
+          Object.keys(d.follows || {}).forEach(function (uid) {
+            if (save.followers.indexOf(uid) < 0) { save.followers.push(uid); changed = true; }
+          });
+          Object.keys(d.unfollows || {}).forEach(function (uid) {
+            var i = save.followers.indexOf(uid);
+            if (i >= 0) { save.followers.splice(i, 1); changed = true; }
+          });
+          if (changed) localSave();
+        }
+        if (count) pendingUse = { count: count, lastBy: (d && d.lastBy) || {},
+          follows: (d && d.follows) || {}, unfollows: (d && d.unfollows) || {} };
         return count;
       })
       .catch(function () { return 0; });
@@ -211,7 +224,7 @@
       }
       // 使用用セーブをクリアして保存（1日1回の判定用タイムスタンプは残す）。
       // 本体はローカルのみ。次回リザルト・ガチャ時にクラウドへ。
-      var cleared = { count: 0, lastBy: pendingUse.lastBy, updatedAt: Date.now() };
+      var cleared = { count: 0, lastBy: pendingUse.lastBy, follows: pendingUse.follows || {}, unfollows: pendingUse.unfollows || {}, updatedAt: Date.now() };
       pendingUse = null;
       fetch(API + '/save', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -226,15 +239,27 @@
         })
         .catch(function () {
           // クリア保存が確認できるまでポップアップを閉じない（再タップで保存だけ再試行）
-          pendingUse = { count: count, lastBy: cleared.lastBy };
+          pendingUse = { count: count, lastBy: cleared.lastBy, follows: cleared.follows, unfollows: cleared.unfollows };
           btn.disabled = false;
           btn.textContent = 'もう一度タップして保存';
           toast('保存に失敗したよ。もう一度タップしてね');
         });
     };
   }
+  var inboxMap = {}; // uid -> 受け取りボックス {follows, unfollows}
+  function loadInboxes() {
+    return fetch(API + '/list?prefix=' + encodeURIComponent('grunners-use:') + '&limit=100')
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        inboxMap = {};
+        if (j && j.ok && Array.isArray(j.items)) j.items.forEach(function (it) {
+          inboxMap[String(it.userId).slice('grunners-use:'.length)] = it.data || {};
+        });
+      }).catch(function () {});
+  }
   function loadPlayers() {
-    return fetch(API + '/list?prefix=' + encodeURIComponent(CLOUD_PREFIX) + '&limit=100')
+    return Promise.all([loadInboxes(),
+    fetch(API + '/list?prefix=' + encodeURIComponent(CLOUD_PREFIX) + '&limit=100')
       .then(function (r) { return r.json(); })
       .then(function (j) {
         playersLoaded = true;
@@ -245,11 +270,25 @@
           var d = sanitizeSave(it.data);
           return { uid: uid, name: d.name, portrait: d.portrait, frame: d.frame, level: d.level, best: d.best,
                    equip: d.equip, weaponLv: d.weaponLv, passiveLv: d.passiveLv, usedCount: d.usedCount,
-                   follow: d.follow, updatedAt: d.updatedAt };
+                   follow: d.follow, followers: d.followers, updatedAt: d.updatedAt };
         }).filter(function (p) { return p.uid && p.uid !== me.uid; });
         return players;
-      })
+      })]).then(function (r) { return r[1]; })
       .catch(function () { playersLoaded = true; players = []; return players; });
+  }
+  // フォロー／解除は相手の本体を書き換えず、受け取りボックスへ追加する
+  function notifyFollow(uid, on) {
+    var box = inboxMap[uid] || (inboxMap[uid] = { follows: {}, unfollows: {} });
+    box.follows = box.follows || {}; box.unfollows = box.unfollows || {};
+    if (me.uid) {
+      if (on) { box.follows[me.uid] = 1; delete box.unfollows[me.uid]; }
+      else { box.unfollows[me.uid] = 1; delete box.follows[me.uid]; }
+    }
+    if (!me.inGravity || !me.uid) return;
+    fetch(API + '/use', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: CLOUD_PREFIX + uid, fromUid: me.uid, type: on ? 'follow' : 'unfollow' })
+    }).catch(function () {});
   }
 
   // ---------- GRAVITY SDK（ユーザー情報の取得だけに使う） ----------
@@ -463,9 +502,15 @@
     return partner;
   }
   function isFollowing(uid) { return save.follow.indexOf(uid) >= 0; }
-  function followerCount(uid) {
-    return players.filter(function (p) { return p.follow && p.follow.indexOf(uid) >= 0; }).length;
+  function followerSetOf(p) {
+    var set = {};
+    (p.followers || []).forEach(function (uid) { set[uid] = 1; });
+    var box = inboxMap[p.uid] || {};
+    Object.keys(box.follows || {}).forEach(function (uid) { set[uid] = 1; });
+    Object.keys(box.unfollows || {}).forEach(function (uid) { delete set[uid]; });
+    return set;
   }
+  function followerCount(p) { return Object.keys(followerSetOf(p)).length; }
 
   // ---------- DOM構築 ----------
   function buildDom() {
@@ -1310,7 +1355,12 @@
     ];
     var list;
     if (tabKey === 'following') list = players.filter(function (p) { return isFollowing(p.uid); });
-    else if (tabKey === 'followers') list = players.filter(function (p) { return p.follow && me.uid && p.follow.indexOf(me.uid) >= 0; });
+    else if (tabKey === 'followers') {
+      var myFollowers = followerSetOf({ uid: me.uid, followers: save.followers });
+      list = players.filter(function (p) {
+        return myFollowers[p.uid] || (p.follow && me.uid && p.follow.indexOf(me.uid) >= 0);
+      });
+    }
     else {
       list = players.slice().sort(function (a, b) { return (b.best || 0) - (a.best || 0); });
       // 相棒中のフレンドをフォローしていなければ、おすすめの一番上に
@@ -1339,10 +1389,16 @@
     list.forEach(function (p) {
       var w = findById(WEAPONS, p.equip.weapon);
       var isPartner = save.partnerUid === p.uid;
-      html += '<div class="gr-item">' + portraitImg(p) +
+      var passiveIcons = (p.equip.passives || []).map(function (id) {
+        var pp = findById(PASSIVES, id);
+        return pp ? '<span title="' + esc(pp.name) + '" style="display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.95),rgba(170,200,255,.7));font-size:17px">' + pp.icon + '</span>' : '';
+      }).join('');
+      html += '<div class="gr-item">' +
+        '<div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex:none">' + portraitImg(p) +
+          '<div style="font-size:12px;font-weight:900">Lv.' + p.level + '</div></div>' +
         '<div class="grow"><div class="nm">' + esc(p.name) + '</div>' +
-        '<div class="ds">Lv.' + p.level + '　' + weaponImgTag(w, 18) + ' ' + esc(w.name) + '　🏆' + (p.best || 0) + 'm<br>' +
-        'フォロワー ' + followerCount(p.uid) + '人　使われた ' + (p.usedCount || 0) + '回</div></div>' +
+        '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">' + weaponImgTag(w, 32) + passiveIcons + '</div>' +
+        '<div class="ds">フォロワー ' + followerCount(p) + '人　🏆' + (p.best || 0) + 'm　使われた ' + (p.usedCount || 0) + '回</div></div>' +
         '<div style="display:flex;flex-direction:column;gap:6px;align-items:stretch">' +
           (isPartner ? '<div style="background:#ffd94d;color:#5a3b00;font-size:14px;font-weight:900;border-radius:10px;padding:7px 10px;text-align:center">🤝 相棒中</div>' : '') +
           '<div style="display:flex;gap:6px">' +
@@ -1359,7 +1415,8 @@
       b.onclick = function () {
         var uid = b.getAttribute('data-follow');
         var i = save.follow.indexOf(uid);
-        if (i >= 0) save.follow.splice(i, 1); else save.follow.push(uid);
+        if (i >= 0) { save.follow.splice(i, 1); notifyFollow(uid, false); }
+        else { save.follow.push(uid); notifyFollow(uid, true); }
         localSave(); renderFriends(tabKey);
       };
     });
@@ -2423,7 +2480,7 @@
     var followYes = document.getElementById('gr-follow-yes');
     if (followYes) {
       followYes.onclick = function () {
-        if (save.follow.indexOf(partner.uid) < 0) save.follow.push(partner.uid);
+        if (save.follow.indexOf(partner.uid) < 0) { save.follow.push(partner.uid); notifyFollow(partner.uid, true); }
         localSave(); SFX.gem();
         document.getElementById('gr-result-follow').innerHTML =
           '<div style="font-weight:900">🤝 ' + esc(partner.name) + ' をフォローしたよ！</div>';

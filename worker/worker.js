@@ -47,7 +47,7 @@ export default {
         // 相棒として使われた分は使用用セーブに溜め、本人がログイン時に受け取ってクリアする。
         // 本体へ直接足すと、本人の次のクラウド保存で上書きされて報酬が消えるため。
         // 同じユーザーからは1日1回まで（日本時間の日付で判定）。
-        const { userId, fromUid } = await request.json();
+        const { userId, fromUid, type } = await request.json();
         if (!userId || typeof userId !== "string" || !userId.includes(":") || userId.length > 128)
           return json({ ok: false, error: "userId required" }, 400);
         const from = String(fromUid || "");
@@ -57,6 +57,17 @@ export default {
         let data = { count: 0, lastBy: {} };
         if (row) { try { data = JSON.parse(row.data) || data; } catch (e) { /* 壊れていたら作り直す */ } }
         if (!data.lastBy || typeof data.lastBy !== "object") data.lastBy = {};
+        if (!data.follows || typeof data.follows !== "object") data.follows = {};
+        if (!data.unfollows || typeof data.unfollows !== "object") data.unfollows = {};
+        // フォロー／解除は本体を書き換えず、受け取りボックスに記録する
+        if (type === "follow" || type === "unfollow") {
+          if (type === "follow") { data.follows[from] = 1; delete data.unfollows[from]; }
+          else { data.unfollows[from] = 1; delete data.follows[from]; }
+          data.updatedAt = Date.now();
+          await env.DB.prepare("INSERT INTO saves (user_id, data, updated_at) VALUES (?, ?, datetime()) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at")
+            .bind(useKey, JSON.stringify(data)).run();
+          return json({ ok: true, type });
+        }
         const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); // 日本時間の日付
         if (data.lastBy[from] === today) return json({ ok: true, counted: false, reason: "already today" });
         data.lastBy[from] = today;
