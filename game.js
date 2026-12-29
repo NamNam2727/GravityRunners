@@ -46,7 +46,7 @@
   var PASSIVES = [
     { id: 'star_badge',   icon: '⭐', name: 'ほしくずバッジ',     price: 0,    desc: '攻撃力+10%。', atkMul: 1.10 },
     { id: 'speed_star',   icon: '💨', name: 'スピードスター',     price: 400,  desc: '攻撃間隔が15%短くなる。', intervalMul: 0.85 },
-    { id: 'barrier',      icon: '🛡️', name: 'バリアシールド',     price: 500,  desc: '体力+50、受けるダメージ-3。', hp: 50, def: 3 },
+    { id: 'barrier',      icon: '🛡️', name: 'バリアシールド',     price: 500,  desc: '体力+60。', hp: 60 },
     { id: 'jet_boots',    icon: '🚀', name: 'ジェットブーツ',     price: 500,  desc: 'ジャンプが少し高くなる。', jumpMul: 1.15 },
     { id: 'crit_star',    icon: '💥', name: 'クリティカルスター', price: 800,  desc: '15%の確率でダメージ1.8倍。', crit: 0.15 },
     { id: 'regen_ring',   icon: '💚', name: 'リジェネリング',     price: 900,  desc: '後衛での回復が2倍になる。', regenMul: 2.0 },
@@ -58,7 +58,7 @@
   function findById(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return list[0]; }
 
   // ---------- 状態 ----------
-  var me = { uid: null, name: 'ゲストグラちゃん', portrait: '', inGravity: false };
+  var me = { uid: null, name: 'ゲストグラちゃん', portrait: '', frame: '', inGravity: false };
   var save = null;
   var players = [];        // クラウド上の他ユーザー一覧
   var playersLoaded = false;
@@ -67,8 +67,9 @@
 
   function defaultSave() {
     return {
-      v: 1, updatedAt: 0, uid: me.uid, name: me.name, portrait: me.portrait,
-      level: 1, exp: 0, coins: 0, gems: 0, best: 0,
+      v: 1, updatedAt: 0, uid: me.uid, name: me.name, portrait: me.portrait, frame: me.frame || '',
+      level: 1, exp: 0, coins: 0, gems: 0, best: 0, usedCount: 0,
+      weaponLv: {}, passiveLv: {},
       owned: { weapon: ['star_blade'], passive: ['star_badge'] },
       equip: { weapon: 'star_blade', passives: ['star_badge'] },
       follow: [], partnerUid: null
@@ -81,6 +82,16 @@
     s.uid = (d.uid !== undefined && d.uid !== null) ? String(d.uid) : null;
     s.name = typeof d.name === 'string' && d.name ? d.name : s.name;
     s.portrait = typeof d.portrait === 'string' ? d.portrait : '';
+    s.frame = typeof d.frame === 'string' ? d.frame : '';
+    s.usedCount = Math.max(0, Math.floor(+d.usedCount || 0));
+    ['weaponLv', 'passiveLv'].forEach(function (k) {
+      if (d[k] && typeof d[k] === 'object') {
+        Object.keys(d[k]).forEach(function (id) {
+          var lv = Math.floor(+d[k][id] || 0);
+          if (lv > 1) s[k][id] = Math.min(99, lv);
+        });
+      }
+    });
     s.level = Math.max(1, Math.min(999, +d.level || 1));
     s.exp = Math.max(0, +d.exp || 0);
     s.coins = Math.max(0, Math.floor(+d.coins || 0));
@@ -120,13 +131,13 @@
   }
   function localSave() {
     save.updatedAt = Date.now();
-    save.uid = me.uid; save.name = me.name; save.portrait = me.portrait;
+    save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
     try { localStorage.setItem(LOCAL_KEY + (me.uid ? ':' + me.uid : ''), JSON.stringify(save)); } catch (e) { /* 保存できなくても遊べる */ }
   }
   function cloudSave() {
     // GRAVITY外ではクラウド保存しない。呼ぶのは1ゲーム終了時のみ。
     if (!me.inGravity || !me.uid) return Promise.resolve(false);
-    save.uid = me.uid; save.name = me.name; save.portrait = me.portrait;
+    save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
     return fetch(API + '/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId: CLOUD_PREFIX + me.uid, data: save })
@@ -151,8 +162,9 @@
           var uid = (it.data && it.data.uid !== undefined && it.data.uid !== null)
             ? String(it.data.uid) : String(it.userId).slice(CLOUD_PREFIX.length);
           var d = sanitizeSave(it.data);
-          return { uid: uid, name: d.name, portrait: d.portrait, level: d.level, best: d.best,
-                   equip: d.equip, follow: d.follow, updatedAt: d.updatedAt };
+          return { uid: uid, name: d.name, portrait: d.portrait, frame: d.frame, level: d.level, best: d.best,
+                   equip: d.equip, weaponLv: d.weaponLv, passiveLv: d.passiveLv, usedCount: d.usedCount,
+                   follow: d.follow, updatedAt: d.updatedAt };
         }).filter(function (p) { return p.uid && p.uid !== me.uid; });
         return players;
       })
@@ -172,6 +184,9 @@
             me.uid = String(result.data.user_id);
             me.name = result.data.name || 'グラちゃん';
             me.portrait = result.data.portrait || result.data.portait || '';
+            var fr = result.data.portrait_frame;
+            me.frame = typeof fr === 'string' ? fr
+              : fr && typeof fr === 'object' ? (fr.url || fr.image || fr.src || fr.frame_url || '') : '';
             me.inGravity = true;
             resolve(true);
           } else resolve(false);
@@ -262,6 +277,20 @@
     '.gr-mini.ghost{background:rgba(255,255,255,.18);color:#fff}',
     '.gr-mini:disabled{opacity:.5}',
     '.gr-statbar{display:flex;justify-content:center;gap:14px;font-weight:800;font-size:15px;margin:8px 0}',
+    '.gr-mainrow{flex:1;display:flex;gap:12px;min-height:0;margin-top:6px}',
+    '.gr-charcol{flex:0 0 44%;display:flex;flex-direction:column;align-items:center;min-height:0}',
+    '.gr-preview{width:100%;max-width:240px;flex:1;min-height:0;object-fit:contain}',
+    '.gr-chardesc{width:100%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.25);border-radius:14px;padding:10px;min-height:74px}',
+    '.gr-sidecol{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}',
+    '.gr-sidehead{font-weight:900;font-size:13px;opacity:.85;margin:10px 0 6px}',
+    '.gr-equiprow{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.2);border-radius:12px;padding:8px 10px;margin-bottom:6px;font-weight:800;font-size:14px}',
+    '.gr-nameitem{display:block;width:100%;text-align:left;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.2);border-radius:12px;padding:12px;margin-bottom:8px;color:#fff;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit}',
+    '.gr-nameitem.sel{border-color:#ffd94d;background:rgba(255,217,77,.22)}',
+    '.gr-bottomnav{display:flex;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:rgba(16,22,52,.92);border-top:2px solid rgba(255,255,255,.2)}',
+    '.gr-navbtn{flex:1;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:14px;padding:8px 2px;font-weight:900;font-size:12px;cursor:pointer;font-family:inherit}',
+    '.gr-navbtn .ic{display:block;font-size:20px;line-height:1.15}',
+    '.gr-navbtn.on{background:#ffd94d;color:#5a3b00;border-color:#ffd94d}',
+    '.gr-navbtn:active{transform:translateY(2px)}',
     '#gr-canvas{position:absolute;inset:0;display:block}',
     '.gr-hud{position:absolute;left:0;right:0;top:calc(var(--gr-top) + 8px);display:flex;justify-content:space-between;align-items:flex-start;padding:0 12px;pointer-events:none}',
     '.gr-dist{font-size:26px;font-weight:900;text-shadow:0 2px 6px rgba(0,0,0,.6)}',
@@ -280,32 +309,35 @@
   ].join('\n');
 
   // ---------- ステータス計算 ----------
-  function charStats(level, equip) {
+  function weaponLvOf(lvMap, id) { return (lvMap && lvMap[id]) || 1; }
+  function charStats(level, equip, weaponLv, passiveLv) {
     var w = findById(WEAPONS, equip.weapon);
+    var wlv = weaponLvOf(weaponLv, w.id);
     var passiveIds = Array.isArray(equip.passives) ? equip.passives.slice(0, MAX_PASSIVES)
       : equip.accessory ? [equip.accessory] : [];
     var st = {
       weapon: w, passives: [],
       maxHp: Math.round(100 + (level - 1) * 9),
-      atk: w.dmg + (level - 1) * 1.3,
-      def: 0, jumpMul: 1, regenMul: 1, coinMul: 1, magnet: false,
+      atk: w.dmg * (1 + 0.1 * (wlv - 1)),
+      weaponLv: wlv,
+      jumpMul: 1, regenMul: 1, coinMul: 1, magnet: false,
       intervalMul: 1, recastMul: 1, crit: 0, heartMul: 1
     };
     passiveIds.forEach(function (id) {
       var p = PASSIVES.filter(function (x) { return x.id === id; })[0];
       if (!p) return;
       st.passives.push(p);
-      if (p.hp) st.maxHp += p.hp;
-      if (p.def) st.def += p.def;
-      if (p.atkMul) st.atk *= p.atkMul;
-      if (p.jumpMul) st.jumpMul *= p.jumpMul;
-      if (p.regenMul) st.regenMul *= p.regenMul;
-      if (p.coinMul) st.coinMul *= p.coinMul;
+      var f = 1 + 0.3 * (weaponLvOf(passiveLv, id) - 1); // ダブり強化で効果アップ
+      if (p.hp) st.maxHp += Math.round(p.hp * f);
+      if (p.atkMul) st.atk *= 1 + (p.atkMul - 1) * f;
+      if (p.jumpMul) st.jumpMul *= 1 + (p.jumpMul - 1) * f;
+      if (p.regenMul) st.regenMul *= 1 + (p.regenMul - 1) * f;
+      if (p.coinMul) st.coinMul *= 1 + (p.coinMul - 1) * f;
       if (p.magnet) st.magnet = true;
-      if (p.intervalMul) st.intervalMul *= p.intervalMul;
-      if (p.recastMul) st.recastMul *= p.recastMul;
-      if (p.crit) st.crit += p.crit;
-      if (p.heartMul) st.heartMul *= p.heartMul;
+      if (p.intervalMul) st.intervalMul *= Math.max(0.5, 1 + (p.intervalMul - 1) * f);
+      if (p.recastMul) st.recastMul *= Math.max(0.4, 1 + (p.recastMul - 1) * f);
+      if (p.crit) st.crit += p.crit * f;
+      if (p.heartMul) st.heartMul *= 1 + (p.heartMul - 1) * f;
     });
     return st;
   }
@@ -337,6 +369,9 @@
       '<div id="gr-root">' +
         '<div class="gr-screen" id="gr-home"></div>' +
         '<div class="gr-screen" id="gr-equip"></div>' +
+        '<div class="gr-screen" id="gr-enhance"></div>' +
+        '<div class="gr-screen" id="gr-gacha"></div>' +
+        '<div class="gr-screen" id="gr-prep"></div>' +
         '<div class="gr-screen" id="gr-friends"></div>' +
         '<div class="gr-screen" id="gr-run">' +
           '<canvas id="gr-canvas"></canvas>' +
@@ -352,7 +387,7 @@
         '</div>' +
         '<div class="gr-screen" id="gr-result"></div>' +
       '</div>';
-    ['home', 'equip', 'friends', 'run', 'result'].forEach(function (n) {
+    ['home', 'equip', 'enhance', 'gacha', 'prep', 'friends', 'run', 'result'].forEach(function (n) {
       screens[n] = document.getElementById('gr-' + n);
     });
     adjustLayout();
@@ -362,6 +397,7 @@
   }
   window.addEventListener('resize', adjustLayout);
   function show(name) {
+    if (name === 'run' || name === 'result' || name === 'prep' || name === 'friends') stopPreview();
     Object.keys(screens).forEach(function (n) { screens[n].classList.toggle('on', n === name); });
   }
   var toastTimer = null;
@@ -373,135 +409,431 @@
     toastTimer = setTimeout(function () { el.style.opacity = '0'; }, 1800);
   }
 
-  // ---------- ホーム ----------
+  // ---------- ホーム / メニュー共通 ----------
   function portraitImg(p, cls) {
     var st = 'width:44px;height:44px;border-radius:50%;object-fit:cover;background:#dfe8ff;flex:none';
-    if (p && p.portrait) return '<img class="' + (cls || 'ic') + '" src="' + esc(p.portrait) + '" alt="" style="' + st + '">';
-    return '<img class="' + (cls || 'ic') + '" src="' + (IMG.grachan_home || IMG.grachan) + '" alt="" style="' + st + ';object-fit:contain">';
+    var img = (p && p.portrait)
+      ? '<img class="' + (cls || 'ic') + '" src="' + esc(p.portrait) + '" alt="" style="' + st + '">'
+      : '<img class="' + (cls || 'ic') + '" src="' + (IMG.grachan_home || IMG.grachan) + '" alt="" style="' + st + ';object-fit:contain">';
+    if (p && p.frame) {
+      return '<span style="position:relative;width:44px;height:44px;flex:none;display:inline-block">' + img +
+        '<img src="' + esc(p.frame) + '" alt="" style="position:absolute;inset:-4px;width:52px;height:52px;object-fit:contain;pointer-events:none"></span>';
+    }
+    return img;
   }
+  var NAV = [
+    { key: 'equip', label: '装備変更', icon: '🎒' },
+    { key: 'enhance', label: '強化', icon: '🔨' },
+    { key: 'prep', label: '走る', icon: '🏃' },
+    { key: 'gacha', label: 'ガチャ', icon: '🎰' },
+    { key: 'friends', label: 'フレンド', icon: '👥' }
+  ];
+  function navHtml(active) {
+    return '<div class="gr-bottomnav">' + NAV.map(function (n) {
+      return '<button class="gr-navbtn' + (n.key === active ? ' on' : '') + '" data-nav="' + n.key + '">' +
+        '<span class="ic">' + n.icon + '</span>' + n.label + '</button>';
+    }).join('') + '</div>';
+  }
+  function bindNav(container) {
+    container.querySelectorAll('[data-nav]').forEach(function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute('data-nav');
+        SFX.swap();
+        if (k === 'equip') renderEquip('weapon');
+        else if (k === 'enhance') renderEnhance();
+        else if (k === 'prep') renderPrep();
+        else if (k === 'gacha') renderGacha();
+        else if (k === 'friends') renderFriends('following');
+      };
+    });
+  }
+  function charPanelHtml(descHtml, screenKey) {
+    return '<div class="gr-charcol">' +
+      '<canvas class="gr-preview" id="gr-preview-' + screenKey + '" width="240" height="320"></canvas>' +
+      '<div class="gr-chardesc">' + (descHtml || '') + '</div></div>';
+  }
+  // キャラプレビュー（装備画面では武器の攻撃間隔で振り続ける）
+  var preview = { raf: 0, weaponId: null, swing: false, particles: [], lastCycle: -1, start: 0 };
+  function stopPreview() {
+    if (preview.raf) cancelAnimationFrame(preview.raf);
+    preview.raf = 0;
+  }
+  function startPreview(weaponId, swing, screenKey) {
+    stopPreview();
+    preview.weaponId = weaponId;
+    preview.swing = swing;
+    preview.particles = [];
+    preview.lastCycle = -1;
+    preview.start = performance.now();
+    var cv = document.getElementById('gr-preview-' + screenKey);
+    if (!cv) return;
+    var ctx = cv.getContext('2d');
+    function frame(now) {
+      if (!document.getElementById('gr-preview-' + screenKey)) { preview.raf = 0; return; }
+      drawPreview(ctx, cv, (now - preview.start) / 1000);
+      preview.raf = requestAnimationFrame(frame);
+    }
+    preview.raf = requestAnimationFrame(frame);
+  }
+  function drawPreview(ctx, cv, t) {
+    var W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    var w = findById(WEAPONS, preview.weaponId || save.equip.weapon);
+    var isGun = w.kind === 'shot' || w.kind === 'spread' || w.kind === 'homing';
+    var size = 190;
+    var cx = W * 0.44, feet = H - 26 + Math.sin(t * 2.2) * 3;
+    // 影
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath(); ctx.ellipse(cx, H - 18, 52, 10, 0, 0, 6.29); ctx.fill();
+    // 腕の角度
+    var armAng;
+    if (preview.swing) {
+      var cycle = Math.floor(t / w.interval);
+      var ct = t - cycle * w.interval;
+      if (cycle !== preview.lastCycle) {
+        preview.lastCycle = cycle;
+        if (t > 0.05) spawnPreviewFx(w, cx, feet);
+      }
+      if (ct < 0.26) {
+        var prog = ct / 0.26;
+        if (isGun) armAng = 0.28 - Math.sin(prog * Math.PI) * 0.34;
+        else {
+          var ease = prog < 0.35 ? prog / 0.35 * 0.25 : 0.25 + (prog - 0.35) / 0.65 * 0.75;
+          armAng = -0.62 + ease * 1.78;
+        }
+      } else {
+        armAng = isGun ? 0.28 : 0.72;
+      }
+    } else {
+      armAng = (isGun ? 0.28 : 0.72) + Math.sin(t * 2.2) * 0.05;
+    }
+    // 本体（右腕なし）
+    ctx.fillStyle = '#f5c98b';
+    ctx.beginPath(); ctx.ellipse(cx, feet - size * 0.52, size * 0.3, size * 0.13, 0, 0, 6.29); ctx.fill();
+    if (imgGrachan.complete && imgGrachan.naturalWidth) {
+      var iw = size * 0.74;
+      ctx.drawImage(imgGrachan, cx - iw / 2, feet - size, iw, size);
+    }
+    // 腕＋武器
+    var shX = cx + size * 0.2, shY = feet - size * 0.34;
+    var armLen = size * 0.3;
+    var handAng = armAng - 0.78;
+    var handX = shX + Math.cos(handAng) * armLen;
+    var handY = shY + Math.sin(handAng) * armLen;
+    var px = -Math.sin(handAng), py = Math.cos(handAng);
+    var w0 = size * 0.075, w1 = size * 0.055;
+    ctx.beginPath();
+    ctx.moveTo(shX + px * w0, shY + py * w0);
+    ctx.quadraticCurveTo((shX + handX) / 2 + px * w0 * 1.15, (shY + handY) / 2 + py * w0 * 1.15, handX + px * w1, handY + py * w1);
+    ctx.quadraticCurveTo(handX + Math.cos(handAng) * w1 * 1.6, handY + Math.sin(handAng) * w1 * 1.6, handX - px * w1, handY - py * w1);
+    ctx.quadraticCurveTo((shX + handX) / 2 - px * w0 * 1.15, (shY + handY) / 2 - py * w0 * 1.15, shX - px * w0, shY - py * w0);
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.lineWidth = Math.max(2, size * 0.022); ctx.strokeStyle = '#23232e'; ctx.stroke();
+    var wimg = imgWeapons[w.id];
+    if (wimg && wimg.complete && wimg.naturalWidth) {
+      var wsize = size * (w.kind === 'smash' ? 0.78 : w.kind === 'melee' || w.kind === 'homing' ? 0.72 : 0.6);
+      var ww = wsize, wh = wsize * wimg.naturalHeight / wimg.naturalWidth;
+      var grip = w.kind === 'melee' ? [0.3, 0.8] : w.kind === 'smash' ? [0.22, 0.86]
+        : w.kind === 'homing' ? [0.2, 0.88] : [0.34, 0.86];
+      ctx.save();
+      ctx.translate(handX, handY);
+      ctx.rotate(isGun ? armAng - 0.28 : armAng - 0.35);
+      ctx.drawImage(wimg, -ww * grip[0], -wh * grip[1], ww, wh);
+      ctx.restore();
+    }
+    // エフェクト粒子
+    preview.particles = preview.particles.filter(function (p) { return p.life > 0; });
+    preview.particles.forEach(function (p) {
+      p.life -= 1 / 60;
+      p.x += p.vx / 60; p.y += p.vy / 60; p.vy += 300 / 60;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / 0.45);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 6.29); ctx.fill();
+      ctx.restore();
+    });
+  }
+  function spawnPreviewFx(w, cx, feet) {
+    var color = w.kind === 'smash' ? '#ffb340' : w.kind === 'homing' ? '#ff9a3c'
+      : w.kind === 'spread' ? '#bfe9ff' : w.kind === 'shot' ? '#ffd94d' : '#cfe8ff';
+    for (var i = 0; i < 10; i++) {
+      var ang = -0.9 + Math.random() * 1.1;
+      var spd = 130 + Math.random() * 220;
+      preview.particles.push({
+        x: cx + 62, y: feet - 86,
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 40,
+        life: 0.45, size: 2.5 + Math.random() * 3.5, color: color
+      });
+    }
+  }
+  function statLineHtml() {
+    var st = charStats(save.level, save.equip, save.weaponLv, save.passiveLv);
+    return '<div class="gr-statbar" style="flex-wrap:wrap;gap:8px 12px">' +
+      '<span>⭐ Lv.' + save.level + '</span><span>❤️ ' + st.maxHp + '</span>' +
+      '<span>⚔️ ' + Math.round(st.atk) + '</span>' +
+      '<span>' + currencyTag('point', 20) + ' ' + save.coins + '</span>' +
+      '<span>' + currencyTag('hoshi', 20) + ' ' + save.gems + '</span>' +
+      '<span>🏆 ' + save.best + 'm</span></div>';
+  }
+
   function renderHome() {
     resolvePartner();
     var myW = findById(WEAPONS, save.equip.weapon);
-    var pW = findById(WEAPONS, partner.equip.weapon);
+    var wlv = weaponLvOf(save.weaponLv, myW.id);
+    var passiveHtml = save.equip.passives.length
+      ? save.equip.passives.map(function (id) {
+          var p = findById(PASSIVES, id);
+          var lv = weaponLvOf(save.passiveLv, id);
+          return '<div class="gr-equiprow"><span>' + p.icon + ' ' + esc(p.name) + (lv > 1 ? ' <b>Lv.' + lv + '</b>' : '') + '</span></div>';
+        }).join('')
+      : '<div class="gr-equiprow"><span style="opacity:.7">パッシブなし</span></div>';
     screens.home.innerHTML =
-      '<div class="gr-pad">' +
-        '<div class="gr-title">GRAVITY<span class="x">×</span>RUNNERS</div>' +
-        '<div class="gr-sub">2人で走って、グライムをなぎ倒そう！</div>' +
-        '<div class="gr-statbar"><span>⭐ Lv.' + save.level + '</span><span>' + currencyTag('point', 20) + ' ' + save.coins + '</span><span>' + currencyTag('hoshi', 20) + ' ' + save.gems + '</span><span>🏆 ' + save.best + 'm</span></div>' +
-        '<div style="text-align:center;margin:2px 0 8px"><img src="' + (IMG.grachan_home || IMG.grachan) + '" style="height:92px" alt="">' +
-        '<img src="' + IMG.graime + '" style="height:64px;margin-left:6px" alt=""></div>' +
-        '<div class="gr-card" style="margin-bottom:10px">' +
-          '<div style="display:flex;align-items:center;gap:10px">' + portraitImg({ portrait: me.portrait }) +
-            '<div class="grow" style="flex:1;min-width:0"><div class="nm" style="font-weight:800">' + esc(me.name) + ' <span style="opacity:.75;font-size:12px">（あなた）</span></div>' +
-            '<div style="font-size:12px;opacity:.85">Lv.' + save.level + '　' + weaponImgTag(myW, 20) + ' ' + esc(myW.name) + '</div></div></div>' +
-          '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">' + portraitImg(partner) +
-            '<div style="flex:1;min-width:0"><div style="font-weight:800">' + esc(partner.name) + ' <span style="opacity:.75;font-size:12px">（相棒）</span></div>' +
-            '<div style="font-size:12px;opacity:.85">Lv.' + partner.level + '　' + weaponImgTag(pW, 20) + ' ' + esc(pW.name) + '</div></div>' +
-            '<button class="gr-mini" id="gr-change-partner">相棒を変える</button></div>' +
+      '<div class="gr-pad" style="overflow:hidden">' +
+        '<div class="gr-title" style="font-size:26px">GRAVITY<span class="x">×</span>RUNNERS</div>' +
+        statLineHtml() +
+        '<div class="gr-mainrow">' +
+          charPanelHtml(
+            '<div style="display:flex;align-items:center;gap:8px;justify-content:center">' + portraitImg({ portrait: me.portrait, frame: me.frame || save.frame }) +
+            '<div style="text-align:left"><div style="font-weight:900">' + esc(me.name) + '</div>' +
+            '<div style="font-size:12px;opacity:.85">使われた回数 ' + (save.usedCount || 0) + '回</div></div></div>', 'home') +
+          '<div class="gr-sidecol">' +
+            '<div class="gr-sidehead">現在の装備</div>' +
+            '<div class="gr-equiprow main">' + weaponImgTag(myW, 34) +
+              '<span>' + esc(myW.name) + (wlv > 1 ? ' <b>+' + (wlv - 1) + '</b>' : '') + '</span></div>' +
+            '<div class="gr-sidehead">パッシブ（' + save.equip.passives.length + '/' + MAX_PASSIVES + '）</div>' +
+            passiveHtml +
+            '<div class="gr-sidehead">相棒</div>' +
+            '<div class="gr-equiprow">' + portraitImg(partner) +
+              '<span>' + esc(partner.name) + '<br><small style="opacity:.8">Lv.' + partner.level + '</small></span></div>' +
+            '<button class="gr-mini ghost" id="gr-sound" style="align-self:flex-start;margin-top:6px">' + (soundOn ? '🔊 音ON' : '🔇 音OFF') + '</button>' +
+          '</div>' +
         '</div>' +
-        '<button class="gr-btn" id="gr-start">🏃 スタート！</button>' +
-        '<div class="gr-row" style="margin-top:10px">' +
-          '<button class="gr-btn sub" id="gr-go-equip">🎒 装備</button>' +
-          '<button class="gr-btn sub" id="gr-go-friends">👥 フレンド</button>' +
-          '<button class="gr-btn sub" id="gr-sound" style="flex:0 0 64px">' + (soundOn ? '🔊' : '🔇') + '</button>' +
-        '</div>' +
-        '<div style="font-size:12px;opacity:.8;text-align:center;margin-top:12px;line-height:1.6">' +
-          'タップでジャンプ（空中でもう1回で2段ジャンプ）<br>攻撃は自動。スキルと前衛・後衛の入れ替えだけ手動だよ。<br>' +
-          '後衛は少しずつ回復する。危なくなったら入れ替えよう！</div>' +
-      '</div>';
-    document.getElementById('gr-start').onclick = function () { startRun(); };
-    document.getElementById('gr-go-equip').onclick = function () { renderEquip('weapon'); show('equip'); };
-    document.getElementById('gr-go-friends').onclick = function () { renderFriends('recommend'); show('friends'); };
-    document.getElementById('gr-change-partner').onclick = function () { renderFriends('recommend'); show('friends'); };
+      '</div>' + navHtml('');
+    bindNav(screens.home);
     document.getElementById('gr-sound').onclick = function () { soundOn = !soundOn; renderHome(); };
     show('home');
+    startPreview(save.equip.weapon, false, 'home');
   }
 
-  // ---------- 装備 ----------
-  var EQUIP_TABS = [
-    { key: 'weapon', label: '武器', list: WEAPONS },
-    { key: 'passive', label: 'パッシブ（最大3つ）', list: PASSIVES }
-  ];
-  function renderEquip(tabKey) {
-    var tab = EQUIP_TABS.filter(function (t) { return t.key === tabKey; })[0] || EQUIP_TABS[0];
-    var st = charStats(save.level, save.equip);
-    var html = '<div class="gr-pad">' +
-      '<div style="font-size:22px;font-weight:900;text-align:center">🎒 装備</div>' +
-      '<div class="gr-statbar"><span>❤️ ' + st.maxHp + '</span><span>⚔️ ' + Math.round(st.atk) + '</span><span>🛡️ ' + st.def + '</span><span>' + currencyTag('point', 20) + ' ' + save.coins + '</span></div>' +
-      '<div class="gr-tabs">' + EQUIP_TABS.map(function (t) {
-        return '<button class="gr-tab' + (t.key === tab.key ? ' on' : '') + '" data-tab="' + t.key + '">' + t.label + '</button>';
-      }).join('') + '</div>' +
-      (tab.key === 'passive'
-        ? '<div class="gr-sub">付けているパッシブ: ' +
-          (save.equip.passives.length
-            ? save.equip.passives.map(function (id) {
-                var p = findById(PASSIVES, id); return p.icon + esc(p.name);
-              }).join('　')
-            : 'なし') + '（' + save.equip.passives.length + '/' + MAX_PASSIVES + '）</div>'
-        : '') +
-      '<div class="gr-list">';
-    tab.list.forEach(function (item) {
-      var owned = save.owned[tab.key].indexOf(item.id) >= 0;
-      var equipped = tab.key === 'passive'
-        ? save.equip.passives.indexOf(item.id) >= 0
-        : save.equip[tab.key] === item.id;
-      var extra = '';
-      if (tab.key === 'weapon') extra = '<br>攻撃間隔 ' + item.interval + '秒／スキル「' + esc(item.skill) + '」: ' + esc(item.skillDesc) + '（リキャスト' + item.recast + '秒）';
-      html += '<div class="gr-item"><div class="ic">' + (IMG['weapon_' + item.id] ? weaponImgTag(item, 40) : item.icon) + '</div>' +
-        '<div class="grow"><div class="nm">' + esc(item.name) + '</div>' +
-        '<div class="ds">' + esc(item.desc) + extra + '</div></div>' +
-        (equipped && tab.key === 'passive' ? '<button class="gr-mini" data-unequip="' + item.id + '">外す</button>'
-          : equipped ? '<button class="gr-mini" disabled>装備中</button>'
-          : owned && tab.key === 'passive' && save.equip.passives.length >= MAX_PASSIVES
-            ? '<button class="gr-mini" disabled>枠いっぱい</button>'
-          : owned ? '<button class="gr-mini" data-equip="' + item.id + '">装備する</button>'
-          : '<button class="gr-mini" data-buy="' + item.id + '"' + (save.coins < item.price ? ' disabled' : '') + '>' + currencyTag('point', 18) + item.price + '</button>') +
+  // ---------- 装備変更 ----------
+  var equipSel = { tab: 'weapon', id: null };
+  function renderEquip(tabKey, selId) {
+    equipSel.tab = tabKey || 'weapon';
+    var isPassive = equipSel.tab === 'passive';
+    var list = (isPassive ? PASSIVES : WEAPONS).filter(function (item) {
+      return save.owned[isPassive ? 'passive' : 'weapon'].indexOf(item.id) >= 0;
+    });
+    if (!selId || !list.some(function (i) { return i.id === selId; })) {
+      selId = isPassive ? (save.equip.passives[0] || (list[0] && list[0].id)) : save.equip.weapon;
+    }
+    equipSel.id = selId;
+    var sel = list.filter(function (i) { return i.id === selId; })[0];
+    var equipped = isPassive
+      ? save.equip.passives.indexOf(selId) >= 0
+      : save.equip.weapon === selId;
+    var desc = '';
+    if (sel) {
+      var lv = weaponLvOf(isPassive ? save.passiveLv : save.weaponLv, sel.id);
+      desc = '<div style="font-weight:900">' + esc(sel.name) + (lv > 1 ? ' Lv.' + lv : '') +
+        (equipped ? ' <span style="color:#ffd94d">装備中</span>' : '') + '</div>' +
+        '<div style="font-size:13px;opacity:.9;line-height:1.5">' + esc(sel.desc) +
+        (isPassive ? '' : '<br>攻撃間隔 ' + sel.interval + '秒／スキル「' + esc(sel.skill) + '」' + esc(sel.skillDesc) +
+          '（リキャスト' + sel.recast + '秒）') + '</div>' +
+        (equipped && isPassive
+          ? '<button class="gr-btn sub" id="gr-equip-confirm" style="margin-top:8px;padding:10px">外す</button>'
+          : equipped
+            ? '<button class="gr-btn sub" disabled style="margin-top:8px;padding:10px">装備中</button>'
+            : '<button class="gr-btn" id="gr-equip-confirm" style="margin-top:8px;padding:10px">装備する</button>');
+    }
+    screens.equip.innerHTML =
+      '<div class="gr-pad" style="overflow:hidden">' +
+        '<div style="font-size:20px;font-weight:900;text-align:center">🎒 装備変更</div>' +
+        '<div class="gr-mainrow">' +
+          charPanelHtml(desc, 'equip') +
+          '<div class="gr-sidecol">' +
+            '<div class="gr-tabs" style="margin:0 0 8px">' +
+              '<button class="gr-tab' + (!isPassive ? ' on' : '') + '" data-etab="weapon">武器</button>' +
+              '<button class="gr-tab' + (isPassive ? ' on' : '') + '" data-etab="passive">パッシブ変更</button>' +
+            '</div>' +
+            (isPassive ? '<div style="font-size:12px;opacity:.85;margin-bottom:6px">付けているパッシブ ' +
+              save.equip.passives.length + '/' + MAX_PASSIVES + '</div>' : '') +
+            '<div class="gr-list">' +
+              list.map(function (item) {
+                var lv = weaponLvOf(isPassive ? save.passiveLv : save.weaponLv, item.id);
+                var eq = isPassive ? save.equip.passives.indexOf(item.id) >= 0 : save.equip.weapon === item.id;
+                return '<button class="gr-nameitem' + (item.id === selId ? ' sel' : '') + '" data-sel="' + item.id + '">' +
+                  esc(item.name) + (lv > 1 ? ' <b>Lv.' + lv + '</b>' : '') +
+                  (eq ? ' <span style="color:#ffd94d">●</span>' : '') + '</button>';
+              }).join('') +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' + navHtml('equip');
+    bindNav(screens.equip);
+    screens.equip.querySelectorAll('[data-etab]').forEach(function (b) {
+      b.onclick = function () { renderEquip(b.getAttribute('data-etab')); };
+    });
+    screens.equip.querySelectorAll('[data-sel]').forEach(function (b) {
+      b.onclick = function () { renderEquip(equipSel.tab, b.getAttribute('data-sel')); };
+    });
+    var confirmBtn = document.getElementById('gr-equip-confirm');
+    if (confirmBtn) confirmBtn.onclick = function () {
+      if (isPassive) {
+        if (equipped) {
+          save.equip.passives = save.equip.passives.filter(function (id) { return id !== selId; });
+        } else if (save.equip.passives.length >= MAX_PASSIVES) {
+          toast('パッシブは' + MAX_PASSIVES + 'つまで。先に1つ外してね');
+          return;
+        } else {
+          save.equip.passives.push(selId);
+        }
+      } else {
+        save.equip.weapon = selId;
+      }
+      localSave(); SFX.swap(); renderEquip(equipSel.tab, selId);
+    };
+    show('equip');
+    startPreview(isPassive ? save.equip.weapon : selId, true, 'equip');
+  }
+
+  // ---------- 強化 ----------
+  function enhanceCost(lv) { return 100 * lv; }
+  function renderEnhance(selId) {
+    var list = WEAPONS.filter(function (w) { return save.owned.weapon.indexOf(w.id) >= 0; });
+    if (!selId || !list.some(function (i) { return i.id === selId; })) selId = save.equip.weapon;
+    var sel = findById(WEAPONS, selId);
+    var lv = weaponLvOf(save.weaponLv, selId);
+    var cost = enhanceCost(lv);
+    var atkNow = Math.round(sel.dmg * (1 + 0.1 * (lv - 1)));
+    var atkNext = Math.round(sel.dmg * (1 + 0.1 * lv));
+    var desc = '<div style="font-weight:900">' + esc(sel.name) + ' +' + (lv - 1) + '</div>' +
+      '<div style="font-size:13px;opacity:.9;line-height:1.5">攻撃力 ' + atkNow + ' → ' + atkNext + '<br>' +
+      esc(sel.desc) + '</div>' +
+      '<button class="gr-btn" id="gr-enhance-do" style="margin-top:8px;padding:10px"' +
+      (save.coins < cost ? ' disabled' : '') + '>強化する（' + cost + 'P）</button>';
+    screens.enhance.innerHTML =
+      '<div class="gr-pad" style="overflow:hidden">' +
+        '<div style="font-size:20px;font-weight:900;text-align:center">🔨 強化</div>' +
+        statLineHtml() +
+        '<div class="gr-mainrow">' +
+          charPanelHtml(desc, 'enhance') +
+          '<div class="gr-sidecol"><div class="gr-sidehead">武器を選ぶ</div><div class="gr-list">' +
+            list.map(function (item) {
+              var ilv = weaponLvOf(save.weaponLv, item.id);
+              return '<button class="gr-nameitem' + (item.id === selId ? ' sel' : '') + '" data-esel="' + item.id + '">' +
+                esc(item.name) + ' <b>+' + (ilv - 1) + '</b></button>';
+            }).join('') +
+          '</div></div>' +
+        '</div>' +
+      '</div>' + navHtml('enhance');
+    bindNav(screens.enhance);
+    screens.enhance.querySelectorAll('[data-esel]').forEach(function (b) {
+      b.onclick = function () { renderEnhance(b.getAttribute('data-esel')); };
+    });
+    document.getElementById('gr-enhance-do').onclick = function () {
+      if (save.coins < cost) return;
+      save.coins -= cost;
+      save.weaponLv[selId] = lv + 1;
+      localSave(); cloudSave(); SFX.gem();
+      toast(sel.name + ' +' + lv + ' になった！');
+      renderEnhance(selId);
+    };
+    show('enhance');
+    startPreview(selId, true, 'enhance');
+  }
+
+  // ---------- ガチャ ----------
+  function renderGacha(resultHtml) {
+    screens.gacha.innerHTML =
+      '<div class="gr-pad" style="overflow:hidden">' +
+        '<div style="font-size:20px;font-weight:900;text-align:center">🎰 ガチャ</div>' +
+        statLineHtml() +
+        '<div class="gr-mainrow">' +
+          charPanelHtml(resultHtml || '<div style="font-size:13px;opacity:.9;line-height:1.6">星粒1つで引けるよ。<br>ダブったら、その装備やパッシブが強化される。</div>', 'gacha') +
+          '<div class="gr-sidecol">' +
+            '<button class="gr-btn" id="gr-gacha-weapon" style="margin-bottom:12px"' + (save.gems < 1 ? ' disabled' : '') + '>武器ガチャ<br><small>星粒 ×1</small></button>' +
+            '<button class="gr-btn" id="gr-gacha-passive"' + (save.gems < 1 ? ' disabled' : '') + '>パッシブガチャ<br><small>星粒 ×1</small></button>' +
+            (save.gems < 1 ? '<div style="font-size:12px;opacity:.85;margin-top:10px">星粒はジャンボグライムを倒すと手に入るよ。</div>' : '') +
+          '</div>' +
+        '</div>' +
+      '</div>' + navHtml('gacha');
+    bindNav(screens.gacha);
+    document.getElementById('gr-gacha-weapon').onclick = function () { doGacha('weapon'); };
+    document.getElementById('gr-gacha-passive').onclick = function () { doGacha('passive'); };
+    show('gacha');
+    startPreview(save.equip.weapon, true, 'gacha');
+  }
+  function doGacha(kind) {
+    if (save.gems < 1) return;
+    save.gems -= 1;
+    var pool = kind === 'weapon' ? WEAPONS : PASSIVES;
+    var item = pool[Math.floor(Math.random() * pool.length)];
+    var ownedList = save.owned[kind];
+    var isNew = ownedList.indexOf(item.id) < 0;
+    var lvMap = kind === 'weapon' ? save.weaponLv : save.passiveLv;
+    var msg;
+    if (isNew) {
+      ownedList.push(item.id);
+      msg = '<div style="font-weight:900;color:#ffd94d">NEW!</div>' +
+        '<div style="font-weight:900">' + esc(item.name) + '</div>' +
+        '<div style="font-size:13px;opacity:.9">' + esc(item.desc) + '</div>';
+    } else {
+      lvMap[item.id] = weaponLvOf(lvMap, item.id) + 1;
+      msg = '<div style="font-weight:900">' + esc(item.name) + '</div>' +
+        '<div style="font-size:13px;opacity:.9">ダブったので強化された！<br>Lv.' + lvMap[item.id] + ' になったよ。</div>';
+    }
+    localSave(); cloudSave(); SFX.gem();
+    renderGacha(msg);
+  }
+
+  // ---------- 走る準備（相棒選択） ----------
+  function renderPrep() {
+    resolvePartner();
+    var rows = players.map(function (p) {
+      var w = findById(WEAPONS, p.equip.weapon);
+      var isPartner = save.partnerUid === p.uid;
+      return '<div class="gr-item">' + portraitImg(p) +
+        '<div class="grow"><div class="nm">' + esc(p.name) + (isFollowing(p.uid) ? ' <small style="color:#ffd94d">フォロー中</small>' : '') + '</div>' +
+        '<div class="ds">Lv.' + p.level + '　' + weaponImgTag(w, 18) + ' ' + esc(w.name) + '　🏆' + (p.best || 0) + 'm</div></div>' +
+        (isPartner ? '<button class="gr-mini" disabled>相棒中</button>'
+                   : '<button class="gr-mini" data-partner="' + esc(p.uid) + '">相棒にする</button>') +
         '</div>';
-    });
-    html += '</div><button class="gr-btn sub" id="gr-equip-back">← ホームへ</button></div>';
-    screens.equip.innerHTML = html;
-    screens.equip.querySelectorAll('[data-tab]').forEach(function (b) {
-      b.onclick = function () { renderEquip(b.getAttribute('data-tab')); };
-    });
-    screens.equip.querySelectorAll('[data-equip]').forEach(function (b) {
+    }).join('');
+    screens.prep.innerHTML =
+      '<div class="gr-pad">' +
+        '<div style="font-size:20px;font-weight:900;text-align:center">🏃 走る準備</div>' +
+        '<div class="gr-sub">一緒に走る相棒を選んでね</div>' +
+        '<div class="gr-card" style="margin:10px 0;display:flex;align-items:center;gap:10px">' + portraitImg(partner) +
+          '<div style="flex:1;min-width:0"><div style="font-weight:900">' + esc(partner.name) + '（相棒）</div>' +
+          '<div style="font-size:12px;opacity:.85">Lv.' + partner.level + '</div></div>' +
+          (save.partnerUid ? '<button class="gr-mini ghost" id="gr-prep-npc">おたすけに戻す</button>' : '') +
+        '</div>' +
+        '<div class="gr-list">' +
+          (players.length ? rows : '<div style="text-align:center;padding:20px;opacity:.85;line-height:1.7">まだ他のプレイヤーがいないみたい。<br>今は「おたすけグラちゃん」が相棒だよ。</div>') +
+        '</div>' +
+        '<button class="gr-btn" id="gr-prep-start">🏃 スタート！</button>' +
+        '<div style="font-size:12px;opacity:.8;text-align:center;margin-top:8px">タップでジャンプ（2段ジャンプ可）。攻撃は自動、スキルと入れ替えだけ手動。</div>' +
+      '</div>' + navHtml('prep');
+    bindNav(screens.prep);
+    screens.prep.querySelectorAll('[data-partner]').forEach(function (b) {
       b.onclick = function () {
-        if (tab.key === 'passive') {
-          if (save.equip.passives.length < MAX_PASSIVES) save.equip.passives.push(b.getAttribute('data-equip'));
-        } else {
-          save.equip[tab.key] = b.getAttribute('data-equip');
-        }
-        localSave(); SFX.swap(); renderEquip(tab.key);
+        save.partnerUid = b.getAttribute('data-partner');
+        localSave(); resolvePartner(); SFX.swap(); renderPrep();
       };
     });
-    screens.equip.querySelectorAll('[data-unequip]').forEach(function (b) {
-      b.onclick = function () {
-        save.equip.passives = save.equip.passives.filter(function (id) { return id !== b.getAttribute('data-unequip'); });
-        localSave(); SFX.swap(); renderEquip(tab.key);
-      };
-    });
-    screens.equip.querySelectorAll('[data-buy]').forEach(function (b) {
-      b.onclick = function () {
-        var item = findById(tab.list, b.getAttribute('data-buy'));
-        if (save.coins < item.price) return;
-        save.coins -= item.price;
-        save.owned[tab.key].push(item.id);
-        if (tab.key === 'passive') {
-          if (save.equip.passives.length < MAX_PASSIVES) save.equip.passives.push(item.id);
-        } else {
-          save.equip[tab.key] = item.id;
-        }
-        localSave(); SFX.gem(); renderEquip(tab.key);
-      };
-    });
-    document.getElementById('gr-equip-back').onclick = renderHome;
+    var npcBtn = document.getElementById('gr-prep-npc');
+    if (npcBtn) npcBtn.onclick = function () { save.partnerUid = null; localSave(); resolvePartner(); renderPrep(); };
+    document.getElementById('gr-prep-start').onclick = function () { stopPreview(); startRun(); };
+    show('prep');
   }
 
   // ---------- フレンド / 相棒選び ----------
   function renderFriends(tabKey) {
     var tabs = [
-      { key: 'recommend', label: 'おすすめ' },
       { key: 'following', label: 'フォロー中' },
-      { key: 'followers', label: 'フォロワー' }
+      { key: 'followers', label: 'フォロワー' },
+      { key: 'recommend', label: 'おすすめ' }
     ];
     var list;
     if (tabKey === 'following') list = players.filter(function (p) { return isFollowing(p.uid); });
@@ -510,7 +842,7 @@
 
     var html = '<div class="gr-pad">' +
       '<div style="font-size:22px;font-weight:900;text-align:center">👥 フレンド</div>' +
-      '<div class="gr-sub">相棒は、他のプレイヤーのキャラを1人連れて行けるよ</div>' +
+      '<div class="gr-sub">フォローとフォロワーの確認ができるよ（起動時のデータ）</div>' +
       '<div class="gr-tabs">' + tabs.map(function (t) {
         return '<button class="gr-tab' + (t.key === tabKey ? ' on' : '') + '" data-ftab="' + t.key + '">' + t.label + '</button>';
       }).join('') + '</div>' +
@@ -529,27 +861,17 @@
       html += '<div class="gr-item">' + portraitImg(p) +
         '<div class="grow"><div class="nm">' + esc(p.name) + '</div>' +
         '<div class="ds">Lv.' + p.level + '　' + weaponImgTag(w, 18) + ' ' + esc(w.name) + '　🏆' + (p.best || 0) + 'm<br>' +
-        'フォロワー ' + followerCount(p.uid) + '人</div></div>' +
+        'フォロワー ' + followerCount(p.uid) + '人　使われた ' + (p.usedCount || 0) + '回</div></div>' +
         '<div style="display:flex;flex-direction:column;gap:6px">' +
-          (isPartner ? '<button class="gr-mini" disabled>相棒中</button>'
-                     : '<button class="gr-mini" data-partner="' + esc(p.uid) + '">相棒にする</button>') +
           '<div style="display:flex;gap:6px">' +
             '<button class="gr-mini ghost" data-follow="' + esc(p.uid) + '">' + (isFollowing(p.uid) ? 'フォロー中' : 'フォロー') + '</button>' +
             '<button class="gr-mini ghost" data-profile="' + esc(p.uid) + '">プロフィール</button>' +
           '</div></div></div>';
     });
-    html += '</div>' +
-      (save.partnerUid ? '<button class="gr-btn sub" id="gr-partner-npc" style="margin-bottom:8px">おたすけグラちゃんに戻す</button>' : '') +
-      '<button class="gr-btn sub" id="gr-friends-back">← ホームへ</button></div>';
+    html += '</div></div>' + navHtml('friends');
     screens.friends.innerHTML = html;
     screens.friends.querySelectorAll('[data-ftab]').forEach(function (b) {
       b.onclick = function () { renderFriends(b.getAttribute('data-ftab')); };
-    });
-    screens.friends.querySelectorAll('[data-partner]').forEach(function (b) {
-      b.onclick = function () {
-        save.partnerUid = b.getAttribute('data-partner');
-        localSave(); resolvePartner(); SFX.swap(); renderFriends(tabKey);
-      };
     });
     screens.friends.querySelectorAll('[data-follow]').forEach(function (b) {
       b.onclick = function () {
@@ -562,10 +884,8 @@
     screens.friends.querySelectorAll('[data-profile]').forEach(function (b) {
       b.onclick = function () { openProfile(b.getAttribute('data-profile')); };
     });
-    var npcBtn = document.getElementById('gr-partner-npc');
-    if (npcBtn) npcBtn.onclick = function () { save.partnerUid = null; localSave(); resolvePartner(); renderFriends(tabKey); };
-    document.getElementById('gr-friends-back').onclick = renderHome;
-    if (!playersLoaded) loadPlayers().then(function () { if (screens.friends.classList.contains('on')) renderFriends(tabKey); });
+    bindNav(screens.friends);
+    show('friends');
   }
 
   // ---------- ラン本体 ----------
@@ -609,7 +929,7 @@
   }
 
   function makeRunner(data, isMe) {
-    var st = charStats(data.level, data.equip);
+    var st = charStats(data.level, data.equip, data.weaponLv, data.passiveLv);
     return {
       name: data.name, portrait: data.portrait || '', level: data.level, isMe: !!isMe,
       stats: st, hp: st.maxHp, maxHp: st.maxHp, down: false,
@@ -627,7 +947,7 @@
       W: window.innerWidth, H: window.innerHeight,
       t: 0, partyX: 0, feetY: 0, vy: 0, jumps: 2, grounded: true,
       front: 0, swapCd: 0, swapAnim: 0, invulnT: 0, shake: 0, hurtFlash: 0, whiteFlash: 0, dustT: 0,
-      chars: [makeRunner({ name: me.name, portrait: me.portrait, level: save.level, equip: save.equip }, true),
+      chars: [makeRunner({ name: me.name, portrait: me.portrait, level: save.level, equip: save.equip, weaponLv: save.weaponLv, passiveLv: save.passiveLv }, true),
               makeRunner(partner, false)],
       segments: [], enemies: [], projectiles: [], particles: [], texts: [], pickups: [], spikes: [], effects: [],
       genX: -200, spawnT: 1.2, coinT: 2, bossAt: 500, boss: null,
@@ -972,7 +1292,7 @@
   function hurtFront(rawDmg) {
     var c = frontChar();
     if (c.down || run.invulnT > 0 || run.over) return;
-    var dmg = Math.max(1, rawDmg - c.stats.def);
+    var dmg = Math.max(1, rawDmg);
     c.hp -= dmg; c.hurtT = 0.3; run.invulnT = 0.9; run.shake = Math.max(run.shake, 5);
     run.hurtFlash = 0.4;
     burst(run.partyX + 36, run.feetY - 52, '#ff8f8f', 12, { shape: 'spark', speed: 320, up: 60 });
@@ -1543,6 +1863,13 @@
     }
     localSave();
     var cloudPromise = cloudSave(); // 1ゲーム終了時に自動でクラウド保存（GRAVITY内のみ）
+    // 相棒に使ってもらった相手へ、使用回数+1と100ポイントを送る
+    if (partner && partner.uid && !partner.npc) {
+      fetch(API + '/use', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: CLOUD_PREFIX + partner.uid })
+      }).catch(function () { /* 送れなくても遊びは続く */ });
+    }
     SFX.result();
     renderResult(reason, dist, expGain, lvUps, cloudPromise);
   }
@@ -1571,7 +1898,6 @@
       cloudPromise.then(function (ok) {
         var note = document.getElementById('gr-save-note');
         if (note) note.textContent = ok ? '☁️ クラウドに保存したよ' : 'クラウド保存に失敗したよ（ローカルには保存済み）';
-        loadPlayers(); // 相棒候補を最新化
       });
     }
     document.getElementById('gr-again').onclick = function () { startRun(); };
@@ -1620,7 +1946,7 @@
         // タイムスタンプ比較で新しい方を採用
         if (cloud && local) save = cloud.updatedAt >= local.updatedAt ? cloud : local;
         else save = cloud || local || defaultSave();
-        save.uid = me.uid; save.name = me.name; save.portrait = me.portrait;
+        save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
         return loadPlayers();
       });
     }).then(function () {
