@@ -866,7 +866,8 @@
         ctx.beginPath(); ctx.arc(p.x - 15, p.y - 15, 9, 0, 6.29); ctx.fill();
       } else if (p.kind === 'meteor') {
         ctx.font = '34px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('☄️', p.x, p.y);
+        ctx.translate(p.x, p.y); ctx.rotate(Math.PI);
+        ctx.fillText('☄️', 0, 12);
       } else if (p.kind === 'comet') {
         var grad = ctx.createLinearGradient(p.x - 54, p.y, p.x, p.y);
         grad.addColorStop(0, 'rgba(255,120,40,0)');
@@ -2585,7 +2586,12 @@
       if (x < -80 || x > W + 80) return;
       ctx.font = p.kind === 'bigbubble' ? '54px sans-serif' : p.kind === 'meteor' ? '34px sans-serif' : '24px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(p.kind === 'star' ? '⭐' : p.kind === 'bubble' || p.kind === 'bigbubble' ? '🫧' : '☄️', x, p.y + 8);
+      if (p.kind === 'meteor') {
+        ctx.save(); ctx.translate(x, p.y); ctx.rotate(Math.PI);
+        ctx.fillText('☄️', 0, 12); ctx.restore();
+      } else {
+        ctx.fillText(p.kind === 'star' ? '⭐' : '🫧', x, p.y + 8);
+      }
     });
     // パーティクル
     run.particles.forEach(function (p) {
