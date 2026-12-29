@@ -2668,7 +2668,8 @@
         used.push(code);
         try { localStorage.setItem('gravityRunnersUsedCodes', JSON.stringify(used.slice(-50))); } catch (e) {}
         var u = (hits[0].content_feed && hits[0].content_feed.user) || hits[0].user || {};
-        confirmLinkAccount({ uid: String(u.user_id), name: u.name || 'グラちゃん', portrait: u.portrait || '' });
+        confirmLinkAccount({ uid: String(u.user_id), name: u.name || 'グラちゃん', portrait: u.portrait || '',
+          frame: (typeof u.portrait_frame === 'string' ? u.portrait_frame : '') });
         return;
       }
       if (attempt < 5) {
@@ -2721,7 +2722,7 @@
     for (var i = 0; i < 24; i++) token += chars[Math.floor(Math.random() * chars.length)];
     try {
       localStorage.setItem(LINK_KEY, JSON.stringify(
-        { uid: acct.uid, name: acct.name, portrait: acct.portrait, token: token, choice: choice }));
+        { uid: acct.uid, name: acct.name, portrait: acct.portrait, frame: acct.frame || '', token: token, choice: choice }));
     } catch (e) {}
     linkCard('<div style="font-weight:900;font-size:18px;line-height:1.7">連携が完了したよ！</div>' +
       '<div style="text-align:left;font-size:14px;line-height:1.75;margin-top:8px">' +
@@ -2743,7 +2744,7 @@
         var link = loadLink();
         if (link) {
           me.uid = String(link.uid); me.name = link.name || me.name;
-          me.portrait = link.portrait || ''; me.linked = true; me.linkToken = link.token;
+          me.portrait = link.portrait || ''; me.frame = link.frame || ''; me.linked = true; me.linkToken = link.token;
           me.linkChoice = link.choice || '';
         }
       }
