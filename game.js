@@ -1989,6 +1989,13 @@
       }
       if (c.feetY > run.H + 90) fell = true;
     });
+    var fc = frontChar(), bc = backChar();
+    if (!bc.down && !fc.down && bc.feetY > run.groundY + 150 && fc.feetY <= run.groundY + 40) {
+      bc.feetY = fc.feetY; bc.vy = 0; bc.jumps = 2; bc.grounded = fc.grounded; bc.jumpQueue = [];
+      burst(run.partyX - 34, bc.feetY - 50, '#9be7ff', 14, { shape: 'star', speed: 240, up: 80 });
+      ringFx(run.partyX - 34, bc.feetY - 48, '#9be7ff', 62, 0.35, 5);
+      fell = false;
+    }
     run.feetY = frontChar().feetY;
     run.vy = frontChar().vy;
     run.grounded = frontChar().grounded;
@@ -2056,8 +2063,18 @@
       var sp = e.speed * (e.slowT > 0 ? 0.35 : 1);
       e.x -= sp * dt;
       if (e.fly) e.y = run.groundY - 150 + Math.sin(run.t * 3 + e.phase) * 34;
-      else if (!e.boss) e.y = run.groundY;
-      else e.y = run.groundY;
+      else if (e.boss) e.y = run.groundY;
+      else {
+        // 移動やノックバックで穴の上に出たら落ちる
+        var eg = groundAt(e.x, run.groundY);
+        if (eg === null || eg > run.groundY + 4) {
+          e.vy = (e.vy || 0) + 2100 * dt;
+          e.y += e.vy * dt;
+          if (e.y > run.H + 120) e.dead = true; // 落下で退場（報酬なし）
+        } else {
+          e.y = run.groundY; e.vy = 0;
+        }
+      }
       // 接触ダメージ（前衛が受ける）
       var dx = e.x - (run.partyX + 34);
       var dy = (e.y - e.size / 2) - (run.feetY - 42);
@@ -2231,6 +2248,11 @@
     }
     ctx.lineTo(W + 12, run.groundY); ctx.closePath(); ctx.fill();
 
+    // 穴（床がない場所は暗い奈落にして、横線模様で埋まって見えないように）
+    var pit = ctx.createLinearGradient(0, run.groundY, 0, H);
+    pit.addColorStop(0, '#0a0f2a'); pit.addColorStop(1, '#05071a');
+    ctx.fillStyle = pit;
+    ctx.fillRect(-12, run.groundY, W + 24, H - run.groundY + 12);
     // 地面
     run.segments.forEach(function (s) {
       var x = s.x - camX;
