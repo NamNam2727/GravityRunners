@@ -441,7 +441,8 @@
     '.gr-chardesc{width:100%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.25);border-radius:14px;padding:10px;min-height:74px}',
     '.gr-sidecol{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}',
     '.gr-sidehead{font-weight:900;font-size:13px;opacity:.85;margin:10px 0 6px}',
-    '.gr-equiprow{display:flex;align-items:center;gap:8px;word-break:keep-all;overflow-wrap:anywhere;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.2);border-radius:12px;padding:8px 10px;margin-bottom:6px;font-weight:800;font-size:14px}',
+    '.gr-equiprow{display:flex;align-items:center;gap:8px;word-break:keep-all;overflow-wrap:anywhere;background:rgba(255,255,255,.05);border:2px solid rgba(255,255,255,.16);border-radius:12px;padding:8px 10px;margin-bottom:6px;font-weight:800;font-size:14px}',
+    '#gr-preview-home{width:185%;max-width:none;margin-right:-85%}',
     '.gr-nameitem{display:block;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.2);border-radius:12px;padding:12px;margin-bottom:8px;color:#fff;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit}',
     '.gr-nameitem.sel{border-color:#ffd94d;background:rgba(255,217,77,.22)}',
     '.gr-equiptop{flex:0 0 32%;display:flex;flex-direction:column;align-items:center;min-height:0}',
@@ -683,7 +684,7 @@
   }
   function charPanelHtml(descHtml, screenKey) {
     return '<div class="gr-charcol">' +
-      '<canvas class="gr-preview" id="gr-preview-' + screenKey + '" width="240" height="320"></canvas>' +
+      '<canvas class="gr-preview" id="gr-preview-' + screenKey + '" width="' + (screenKey === 'home' ? 440 : 240) + '" height="320"></canvas>' +
       '<div class="gr-chardesc">' + (descHtml || '') + '</div></div>';
   }
   // キャラプレビュー（装備画面では武器の攻撃間隔で振り続ける）
@@ -742,9 +743,7 @@
       }
       // スキル動作: 大きく振りかぶって振り下ろす（槍は大きく引いて突く）
       if (w.kind === 'spear') {
-        armAng = skillProg < 0.4 ? 0.35 + (skillProg / 0.4) * 0.55
-          : skillProg < 0.65 ? 0.9 - ((skillProg - 0.4) / 0.25) * 0.85
-          : 0.05 + ((skillProg - 0.65) / 0.35) * 0.45;
+        armAng = 0.35;
       } else if (isGun) {
         armAng = 0.28 - Math.sin(skillProg * Math.PI) * 0.5;
       } else {
@@ -761,9 +760,7 @@
       if (ct < 0.26) {
         var prog = ct / 0.26;
         if (w.kind === 'spear') {
-          armAng = prog < 0.35 ? 0.35 + (prog / 0.35) * 0.45
-            : prog < 0.6 ? 0.8 - ((prog - 0.35) / 0.25) * 0.72
-            : 0.08 + ((prog - 0.6) / 0.4) * 0.4;
+          armAng = 0.35; // 前後の移動（thrustOff）で突く
         } else if (isGun) armAng = 0.28 - Math.sin(prog * Math.PI) * 0.34;
         else {
           var ease = prog < 0.35 ? prog / 0.35 * 0.25 : 0.25 + (prog - 0.35) / 0.65 * 0.75;
@@ -773,7 +770,23 @@
         armAng = isGun ? 0.28 : 0.72;
       }
     } else {
-      armAng = (isGun ? 0.28 : 0.72) + Math.sin(t * 2.2) * 0.05;
+      armAng = w.kind === 'spear' ? 0.35 : (isGun ? 0.28 : 0.72) + Math.sin(t * 2.2) * 0.05;
+    }
+    var thrustOff = 0;
+    if (w.kind === 'spear') {
+      if (skillProg >= 0 && skillProg < 1) {
+        thrustOff = skillProg < 0.4 ? -26 * (skillProg / 0.4)
+          : skillProg < 0.65 ? -26 + 74 * ((skillProg - 0.4) / 0.25)
+          : 48 - 48 * ((skillProg - 0.65) / 0.35);
+      } else if (preview.swing) {
+        var cyc = Math.floor(t / w.interval), ctt = t - cyc * w.interval;
+        if (ctt < 0.26) {
+          var pp = ctt / 0.26;
+          thrustOff = pp < 0.35 ? -20 * (pp / 0.35)
+            : pp < 0.6 ? -20 + 58 * ((pp - 0.35) / 0.25)
+            : 38 - 38 * ((pp - 0.6) / 0.4);
+        }
+      }
     }
     // 本体（右腕なし）
     if (t < preview.ghostUntil) ctx.globalAlpha = 0.4;
@@ -787,7 +800,7 @@
     var shX = cx + size * 0.2, shY = feet - size * 0.34;
     var armLen = size * 0.3;
     var handAng = armAng - 0.78;
-    var handX = shX + Math.cos(handAng) * armLen;
+    var handX = shX + Math.cos(handAng) * armLen + thrustOff;
     var handY = shY + Math.sin(handAng) * armLen;
     var px = -Math.sin(handAng), py = Math.cos(handAng);
     var w0 = size * 0.075, w1 = size * 0.055;
@@ -807,7 +820,7 @@
         : w.kind === 'homing' ? [0.2, 0.88] : [0.34, 0.86]);
       ctx.save();
       ctx.translate(handX, handY);
-      ctx.rotate(w.kind === 'spear' ? 0.85 - (armAng - 0.08) * 0.25 : isGun ? armAng - 0.28 : armAng - 0.35);
+      ctx.rotate(w.kind === 'spear' ? 0.82 : isGun ? armAng - 0.28 : armAng - 0.35);
       ctx.drawImage(wimg, -ww * grip[0], -wh * grip[1], ww, wh);
       ctx.restore();
     }
@@ -2447,10 +2460,7 @@
         var armAng;
         if (prog >= 0) {
           if (wpn.kind === 'spear') {
-            // 槍は引いてから真っ直ぐ突く
-            armAng = prog < 0.35 ? 0.35 + (prog / 0.35) * 0.45
-              : prog < 0.6 ? 0.8 - ((prog - 0.35) / 0.25) * 0.72
-              : 0.08 + ((prog - 0.6) / 0.4) * 0.4;
+            armAng = 0.35; // 前後の移動で突く
           } else if (isGun) {
             armAng = 0.28 - Math.sin(prog * Math.PI) * 0.34; // 反動で跳ね上がる
           } else {
@@ -2458,12 +2468,18 @@
             armAng = -0.62 + ease * 1.78; // 振りかぶって振り下ろす
           }
         } else {
-          armAng = (isGun ? 0.28 : 0.72) + Math.sin(run.t * 11 + idx * 2) * 0.07;
+          armAng = wpn.kind === 'spear' ? 0.35 : (isGun ? 0.28 : 0.72) + Math.sin(run.t * 11 + idx * 2) * 0.07;
+        }
+        var thrustOff = 0;
+        if (wpn.kind === 'spear' && prog >= 0) {
+          thrustOff = prog < 0.35 ? -16 * (prog / 0.35)
+            : prog < 0.6 ? -16 + 46 * ((prog - 0.35) / 0.25)
+            : 30 - 30 * ((prog - 0.6) / 0.4);
         }
         var shX = size * 0.2, shY = -size * 0.34;
         var armLen = size * 0.3;
         var handAng = armAng - 0.78;
-        var handX = shX + Math.cos(handAng) * armLen;
+        var handX = shX + Math.cos(handAng) * armLen + thrustOff;
         var handY = shY + Math.sin(handAng) * armLen;
         // 元画像と同じ形の腕（白く平たい、黒い輪郭）を肩から手まで描く
         var px = -Math.sin(handAng), py = Math.cos(handAng);
@@ -2495,7 +2511,7 @@
             : [0.34, 0.86]);
           ctx.save();
           ctx.translate(handX, handY);
-          ctx.rotate(wpn.kind === 'spear' ? 0.85 - (armAng - 0.08) * 0.25 : isGun ? armAng - 0.28 : armAng - 0.35);
+          ctx.rotate(wpn.kind === 'spear' ? 0.82 : isGun ? armAng - 0.28 : armAng - 0.35);
           ctx.drawImage(wimg, -ww * grip[0], -wh * grip[1], ww, wh);
           ctx.restore();
         } else {
