@@ -55,7 +55,7 @@
 
   function defaultSave() {
     return {
-      v: 1, updatedAt: 0, name: me.name, portrait: me.portrait,
+      v: 1, updatedAt: 0, uid: me.uid, name: me.name, portrait: me.portrait,
       level: 1, exp: 0, coins: 0, gems: 0, best: 0,
       owned: { weapon: ['star_blade'], armor: ['normal_suit'], accessory: ['star_badge'] },
       equip: { weapon: 'star_blade', armor: 'normal_suit', accessory: 'star_badge' },
@@ -66,6 +66,7 @@
     var s = defaultSave();
     if (!d || typeof d !== 'object') return s;
     s.updatedAt = +d.updatedAt || 0;
+    s.uid = (d.uid !== undefined && d.uid !== null) ? String(d.uid) : null;
     s.name = typeof d.name === 'string' && d.name ? d.name : s.name;
     s.portrait = typeof d.portrait === 'string' ? d.portrait : '';
     s.level = Math.max(1, Math.min(999, +d.level || 1));
@@ -98,13 +99,13 @@
   }
   function localSave() {
     save.updatedAt = Date.now();
-    save.name = me.name; save.portrait = me.portrait;
+    save.uid = me.uid; save.name = me.name; save.portrait = me.portrait;
     try { localStorage.setItem(LOCAL_KEY + (me.uid ? ':' + me.uid : ''), JSON.stringify(save)); } catch (e) { /* 保存できなくても遊べる */ }
   }
   function cloudSave() {
     // GRAVITY外ではクラウド保存しない。呼ぶのは1ゲーム終了時のみ。
     if (!me.inGravity || !me.uid) return Promise.resolve(false);
-    save.name = me.name; save.portrait = me.portrait;
+    save.uid = me.uid; save.name = me.name; save.portrait = me.portrait;
     return fetch(API + '/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId: CLOUD_PREFIX + me.uid, data: save })
@@ -126,7 +127,8 @@
         playersLoaded = true;
         if (!j || !j.ok || !Array.isArray(j.items)) { players = []; return players; }
         players = j.items.map(function (it) {
-          var uid = String(it.userId).slice(CLOUD_PREFIX.length);
+          var uid = (it.data && it.data.uid !== undefined && it.data.uid !== null)
+            ? String(it.data.uid) : String(it.userId).slice(CLOUD_PREFIX.length);
           var d = sanitizeSave(it.data);
           return { uid: uid, name: d.name, portrait: d.portrait, level: d.level, best: d.best,
                    equip: d.equip, follow: d.follow, updatedAt: d.updatedAt };
@@ -148,7 +150,7 @@
           if (result && result.errno === 0 && result.data && result.data.user_id !== undefined) {
             me.uid = String(result.data.user_id);
             me.name = result.data.name || 'グラちゃん';
-            me.portrait = result.data.portrait || '';
+            me.portrait = result.data.portrait || result.data.portait || '';
             me.inGravity = true;
             resolve(true);
           } else resolve(false);
@@ -1287,7 +1289,7 @@
         // タイムスタンプ比較で新しい方を採用
         if (cloud && local) save = cloud.updatedAt >= local.updatedAt ? cloud : local;
         else save = cloud || local || defaultSave();
-        save.name = me.name; save.portrait = me.portrait;
+        save.uid = me.uid; save.name = me.name; save.portrait = me.portrait;
         return loadPlayers();
       });
     }).then(function () {
