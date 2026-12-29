@@ -152,6 +152,31 @@
       .then(function (j) { return (j && j.ok && j.data) ? sanitizeSave(j.data) : null; })
       .catch(function () { return null; });
   }
+  // IDごとにセーブは2つ：本体（grunners:<uid>）とフレンド使用用（grunners-use:<uid>）。
+  // 相棒に使われた分は使用用セーブに溜まり、ログイン時に値があれば
+  // ポイントへ換えて、使用用セーブをクリアして保存する。
+  // 同じユーザーからは1日1回まで（サーバー側でタイムスタンプ判定）。
+  function claimUseReward() {
+    if (!me.inGravity || !me.uid) return Promise.resolve(0);
+    var useKey = 'grunners-use:' + me.uid;
+    return fetch(API + '/load?userId=' + encodeURIComponent(useKey))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var d = (j && j.ok && j.data) ? j.data : null;
+        var count = d ? Math.max(0, Math.floor(+d.count || 0)) : 0;
+        if (!count) return 0;
+        save.usedCount = (save.usedCount || 0) + count;
+        save.coins += count * 100;
+        localSave();
+        // 使用用セーブをクリアして保存（1日1回の判定用タイムスタンプは残す）
+        var cleared = { count: 0, lastBy: (d && d.lastBy) || {}, updatedAt: Date.now() };
+        return fetch(API + '/save', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: useKey, data: cleared })
+        }).then(function () { return cloudSave(); }).then(function () { return count; });
+      })
+      .catch(function () { return 0; });
+  }
   function loadPlayers() {
     return fetch(API + '/list?prefix=' + encodeURIComponent(CLOUD_PREFIX) + '&limit=100')
       .then(function (r) { return r.json(); })
@@ -747,7 +772,7 @@
                 return '<button class="gr-nameitem' + (item.id === selId ? ' sel' : '') + '" data-sel="' + item.id + '">' +
                   '<span class="nic">' + (isPassive ? item.icon : weaponImgTag(item, 28)) + '</span>' +
                   esc(item.name) + (lv > 1 ? ' <b>Lv.' + lv + '</b>' : '') +
-                  (eq ? ' <span style="color:#ffd94d">●</span>' : '') + '</button>';
+                  '</button>';
               }).join('') +
             '</div>' +
           '</div>' +
@@ -799,12 +824,16 @@
       '<div class="gr-pad" style="overflow:hidden">' +
         '<div style="font-size:20px;font-weight:900;text-align:center">🔨 強化</div>' +
         statLineHtml() +
-        '<div class="gr-mainrow">' +
-          charPanelHtml(desc, 'enhance') +
+        '<div class="gr-equiptop">' +
+          '<canvas class="gr-preview" id="gr-preview-enhance" width="560" height="300"></canvas>' +
+        '</div>' +
+        '<div class="gr-equipbottom">' +
+          '<div class="gr-chardesc">' + desc + '</div>' +
           '<div class="gr-sidecol"><div class="gr-sidehead">武器を選ぶ</div><div class="gr-list">' +
             list.map(function (item) {
               var ilv = weaponLvOf(save.weaponLv, item.id);
               return '<button class="gr-nameitem' + (item.id === selId ? ' sel' : '') + '" data-esel="' + item.id + '">' +
+                '<span class="nic">' + weaponImgTag(item, 28) + '</span>' +
                 esc(item.name) + ' <b>+' + (ilv - 1) + '</b></button>';
             }).join('') +
           '</div></div>' +
@@ -1950,7 +1979,7 @@
     if (partner && partner.uid && !partner.npc) {
       fetch(API + '/use', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: CLOUD_PREFIX + partner.uid })
+        body: JSON.stringify({ userId: CLOUD_PREFIX + partner.uid, fromUid: me.uid || '' })
       }).catch(function () { /* 送れなくても遊びは続く */ });
     }
     SFX.result();
@@ -2030,7 +2059,7 @@
         if (cloud && local) save = cloud.updatedAt >= local.updatedAt ? cloud : local;
         else save = cloud || local || defaultSave();
         save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
-        return loadPlayers();
+        return claimUseReward().then(function () { return loadPlayers(); });
       });
     }).then(function () {
       resolvePartner();
