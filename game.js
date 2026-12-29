@@ -956,7 +956,7 @@
     if (sel) {
       var lv = weaponLvOf(isPassive ? save.passiveLv : save.weaponLv, sel.id);
       desc = '<div style="font-weight:900">' + esc(sel.name) +
-        (isPassive ? (lv > 1 ? ' Lv.' + lv : '') : ' +' + (lv - 1)) +
+        (isPassive ? (lv > 1 ? ' Lv.' + lv : '') : (lv > 1 ? ' +' + (lv - 1) : '')) +
         (equipped ? ' <span style="color:#ffd94d">装備中</span>' : '') + '</div>' +
         '<div style="font-size:13px;opacity:.9;line-height:1.5">' + esc(sel.desc) +
         (isPassive ? '' : '<br>攻撃間隔 ' + sel.interval + '秒／スキル「' + esc(sel.skill) + '」' + esc(sel.skillDesc) +
@@ -991,7 +991,7 @@
                   '<span class="nic" style="position:relative">' + (isPassive ? item.icon : weaponImgTag(item, 28)) +
                   (eq ? '<span style="position:absolute;right:-6px;bottom:-4px;background:#ffd94d;color:#5a3b00;font-weight:900;font-size:11px;line-height:1;border-radius:5px;padding:2px 5px;box-shadow:0 1px 4px rgba(0,0,0,.4)">E</span>' : '') +
                   '</span>' +
-                  esc(item.name) + (isPassive ? (lv > 1 ? ' <b>Lv.' + lv + '</b>' : '') : ' <b>+' + (lv - 1) + '</b>') +
+                  esc(item.name) + (isPassive ? (lv > 1 ? ' <b>Lv.' + lv + '</b>' : '') : (lv > 1 ? ' <b>+' + (lv - 1) + '</b>' : '')) +
                   '</button>';
               }).join('') +
             '</div>' +
@@ -1035,7 +1035,7 @@
     var cost = enhanceCost(lv);
     var atkNow = (sel.dmg * (1 + 0.1 * (lv - 1))).toFixed(1);
     var atkNext = (sel.dmg * (1 + 0.1 * lv)).toFixed(1);
-    var desc = '<div style="font-weight:900">' + esc(sel.name) + ' +' + (lv - 1) + '</div>' +
+    var desc = '<div style="font-weight:900">' + esc(sel.name) + (lv > 1 ? ' +' + (lv - 1) : '') + '</div>' +
       '<div style="font-size:13px;opacity:.9;line-height:1.5">攻撃力 ' + atkNow + ' → ' + atkNext + '<br>' +
       esc(sel.desc) + '</div>' +
       '<button class="gr-btn" id="gr-enhance-do" style="margin-top:8px;padding:10px"' +
@@ -1054,7 +1054,7 @@
               var ilv = weaponLvOf(save.weaponLv, item.id);
               return '<button class="gr-nameitem' + (item.id === selId ? ' sel' : '') + '" data-esel="' + item.id + '">' +
                 '<span class="nic">' + weaponImgTag(item, 28) + '</span>' +
-                esc(item.name) + ' <b>+' + (ilv - 1) + '</b></button>';
+                esc(item.name) + (ilv > 1 ? ' <b>+' + (ilv - 1) + '</b>' : '') + '</button>';
             }).join('') +
           '</div></div>' +
         '</div>' +
