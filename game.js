@@ -2897,7 +2897,7 @@
       '<button class="gr-btn sub" id="gr-link-close" style="margin-top:10px">閉じる</button>');
     document.getElementById('gr-link-close').onclick = closeLink;
     if (isAndroid) {
-      document.getElementById('gr-link-go').addEventListener('click', function () {
+      var copyCode = function () {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(text).catch(function () {});
         } else {
@@ -2907,6 +2907,22 @@
           try { document.execCommand('copy'); } catch (e) {}
           document.body.removeChild(ta);
         }
+      };
+      document.getElementById('gr-link-go').addEventListener('click', function (e) {
+        e.preventDefault();
+        var pop = document.createElement('div');
+        pop.id = 'gr-link-pop';
+        pop.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(8,10,28,.72);display:flex;align-items:center;justify-content:center;padding:22px';
+        pop.innerHTML = '<div style="background:#1d2450;border:2px solid rgba(255,255,255,.25);border-radius:20px;padding:22px 18px;max-width:340px;width:100%;color:#fff;text-align:center">' +
+          '<div style="font-size:15px;line-height:1.8;text-align:left">コピーしたものを投稿したら、この画面に戻ってね。</div>' +
+          '<a class="gr-btn" id="gr-link-pop-go" style="display:block;text-decoration:none;text-align:center;margin-top:16px" href="' + href + '">貼り付けをして投稿してね</a>' +
+          '<button class="gr-btn sub" id="gr-link-pop-close" style="margin-top:10px">やめる</button></div>';
+        document.body.appendChild(pop);
+        document.getElementById('gr-link-pop-close').onclick = function () { pop.remove(); };
+        document.getElementById('gr-link-pop-go').addEventListener('click', function () {
+          copyCode();
+          pop.remove();
+        });
       });
     }
     document.getElementById('gr-link-check').onclick = function () {
