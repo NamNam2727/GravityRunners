@@ -286,6 +286,11 @@
     '.gr-equiprow{display:flex;align-items:center;gap:8px;word-break:keep-all;overflow-wrap:anywhere;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.2);border-radius:12px;padding:8px 10px;margin-bottom:6px;font-weight:800;font-size:14px}',
     '.gr-nameitem{display:block;width:100%;text-align:left;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.2);border-radius:12px;padding:12px;margin-bottom:8px;color:#fff;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit}',
     '.gr-nameitem.sel{border-color:#ffd94d;background:rgba(255,217,77,.22)}',
+    '.gr-equiptop{flex:0 0 46%;display:flex;flex-direction:column;align-items:center;min-height:0}',
+    '.gr-equiptop .gr-preview{width:100%;max-width:none;flex:1;min-height:0}',
+    '.gr-equipbottom{flex:1;display:flex;gap:12px;min-height:0;margin-top:8px}',
+    '.gr-equipbottom .gr-chardesc{flex:0 0 42%;overflow-y:auto}',
+    '.gr-nameitem .nic{display:inline-block;width:30px;text-align:center;vertical-align:middle;margin-right:4px}',
     '.gr-bottomnav{display:flex;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:rgba(16,22,52,.92);border-top:2px solid rgba(255,255,255,.2)}',
     '.gr-navbtn{flex:1;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:14px;padding:8px 2px;font-weight:900;font-size:12px;cursor:pointer;font-family:inherit}',
     '.gr-navbtn .ic{display:block;font-size:20px;line-height:1.15}',
@@ -453,7 +458,7 @@
       '<div class="gr-chardesc">' + (descHtml || '') + '</div></div>';
   }
   // キャラプレビュー（装備画面では武器の攻撃間隔で振り続ける）
-  var preview = { raf: 0, weaponId: null, swing: false, particles: [], lastCycle: -1, start: 0 };
+  var preview = { raf: 0, weaponId: null, swing: false, particles: [], shots: [], lastCycle: -1, start: 0 };
   function stopPreview() {
     if (preview.raf) cancelAnimationFrame(preview.raf);
     preview.raf = 0;
@@ -463,6 +468,7 @@
     preview.weaponId = weaponId;
     preview.swing = swing;
     preview.particles = [];
+    preview.shots = [];
     preview.lastCycle = -1;
     preview.start = performance.now();
     var cv = document.getElementById('gr-preview-' + screenKey);
@@ -480,8 +486,9 @@
     ctx.clearRect(0, 0, W, H);
     var w = findById(WEAPONS, preview.weaponId || save.equip.weapon);
     var isGun = w.kind === 'shot' || w.kind === 'spread' || w.kind === 'homing';
-    var size = 190;
-    var cx = W * 0.44, feet = H - 26 + Math.sin(t * 2.2) * 3;
+    var wide = W > 340;
+    var size = wide ? 200 : 190;
+    var cx = wide ? W * 0.2 : W * 0.44, feet = H - 26 + Math.sin(t * 2.2) * 3;
     // 影
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath(); ctx.ellipse(cx, H - 18, 52, 10, 0, 0, 6.29); ctx.fill();
@@ -542,6 +549,63 @@
       ctx.drawImage(wimg, -ww * grip[0], -wh * grip[1], ww, wh);
       ctx.restore();
     }
+    // 攻撃の軌道
+    preview.shots = preview.shots.filter(function (p) { return p.life > 0 && p.x < W + 40; });
+    preview.shots.forEach(function (p) {
+      p.life -= 1 / 60; p.t += 1 / 60;
+      p.x += p.vx / 60;
+      if (p.kind === 'comet') p.y = p.baseY + Math.sin(p.t * 9) * 26;
+      else if (p.kind === 'bubble') { p.y += p.vy / 60; p.vy -= 55 / 60; }
+      else p.y += p.vy / 60;
+      ctx.save();
+      if (p.kind === 'star') {
+        ctx.fillStyle = '#ffd94d';
+        ctx.shadowColor = '#ffb340'; ctx.shadowBlur = 12;
+        ctx.beginPath();
+        for (var i = 0; i < 10; i++) {
+          var ang = i * Math.PI / 5 + p.t * 9;
+          var r = i % 2 ? 6 : 13;
+          var vx2 = p.x + Math.cos(ang) * r, vy2 = p.y + Math.sin(ang) * r;
+          if (i === 0) ctx.moveTo(vx2, vy2); else ctx.lineTo(vx2, vy2);
+        }
+        ctx.closePath(); ctx.fill();
+      } else if (p.kind === 'bubble') {
+        ctx.strokeStyle = 'rgba(191,233,255,0.95)'; ctx.lineWidth = 2.5;
+        ctx.fillStyle = 'rgba(191,233,255,0.22)';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, 6.29); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath(); ctx.arc(p.x - 5, p.y - 5, 3.5, 0, 6.29); ctx.fill();
+      } else if (p.kind === 'comet') {
+        var grad = ctx.createLinearGradient(p.x - 54, p.y, p.x, p.y);
+        grad.addColorStop(0, 'rgba(255,120,40,0)');
+        grad.addColorStop(1, 'rgba(255,170,60,0.95)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(p.x - 54, p.y);
+        ctx.quadraticCurveTo(p.x - 20, p.y - 13, p.x, p.y);
+        ctx.quadraticCurveTo(p.x - 20, p.y + 13, p.x - 54, p.y);
+        ctx.fill();
+        ctx.fillStyle = '#ffe9b0';
+        ctx.shadowColor = '#ff9a3c'; ctx.shadowBlur = 16;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 10, 0, 6.29); ctx.fill();
+      } else if (p.kind === 'slash') {
+        var k = 1 - p.life / 0.26;
+        ctx.strokeStyle = 'rgba(207,232,255,' + (0.95 - k * 0.8) + ')';
+        ctx.lineWidth = 9 - k * 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 62, -1.25 + k * 0.5, 0.55 + k * 0.5);
+        ctx.stroke();
+      } else if (p.kind === 'ring') {
+        var k2 = 1 - p.life / 0.4;
+        ctx.strokeStyle = 'rgba(255,179,64,' + (0.95 - k2 * 0.85) + ')';
+        ctx.lineWidth = 7 - k2 * 4;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, 26 + k2 * 96, (26 + k2 * 96) * 0.3, 0, 0, 6.29);
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
     // エフェクト粒子
     preview.particles = preview.particles.filter(function (p) { return p.life > 0; });
     preview.particles.forEach(function (p) {
@@ -555,6 +619,21 @@
     });
   }
   function spawnPreviewFx(w, cx, feet) {
+    // 攻撃の軌道そのもの（弾・泡・彗星・斬撃・衝撃波）
+    var sx = cx + 70, sy = feet - 92;
+    if (w.kind === 'shot') {
+      preview.shots.push({ kind: 'star', x: sx, y: sy, vx: 520, vy: 0, life: 0.85, t: 0 });
+    } else if (w.kind === 'spread') {
+      [-0.16, 0, 0.16].forEach(function (a) {
+        preview.shots.push({ kind: 'bubble', x: sx, y: sy, vx: Math.cos(a) * 400, vy: Math.sin(a) * 400, life: 1.1, t: 0 });
+      });
+    } else if (w.kind === 'homing') {
+      preview.shots.push({ kind: 'comet', x: sx, y: sy - 10, baseY: sy - 10, vx: 400, vy: 0, life: 1.2, t: 0 });
+    } else if (w.kind === 'melee') {
+      preview.shots.push({ kind: 'slash', x: cx + 58, y: feet - 86, vx: 0, vy: 0, life: 0.26, t: 0 });
+    } else if (w.kind === 'smash') {
+      preview.shots.push({ kind: 'ring', x: cx + 86, y: feet - 8, vx: 0, vy: 0, life: 0.4, t: 0 });
+    }
     var color = w.kind === 'smash' ? '#ffb340' : w.kind === 'homing' ? '#ff9a3c'
       : w.kind === 'spread' ? '#bfe9ff' : w.kind === 'shot' ? '#ffd94d' : '#cfe8ff';
     for (var i = 0; i < 10; i++) {
@@ -649,8 +728,11 @@
     screens.equip.innerHTML =
       '<div class="gr-pad" style="overflow:hidden">' +
         '<div style="font-size:20px;font-weight:900;text-align:center">🎒 装備変更</div>' +
-        '<div class="gr-mainrow">' +
-          charPanelHtml(desc, 'equip') +
+        '<div class="gr-equiptop">' +
+          '<canvas class="gr-preview" id="gr-preview-equip" width="560" height="300"></canvas>' +
+        '</div>' +
+        '<div class="gr-equipbottom">' +
+          '<div class="gr-chardesc">' + desc + '</div>' +
           '<div class="gr-sidecol">' +
             '<div class="gr-tabs" style="margin:0 0 8px">' +
               '<button class="gr-tab' + (!isPassive ? ' on' : '') + '" data-etab="weapon">武器</button>' +
@@ -663,6 +745,7 @@
                 var lv = weaponLvOf(isPassive ? save.passiveLv : save.weaponLv, item.id);
                 var eq = isPassive ? save.equip.passives.indexOf(item.id) >= 0 : save.equip.weapon === item.id;
                 return '<button class="gr-nameitem' + (item.id === selId ? ' sel' : '') + '" data-sel="' + item.id + '">' +
+                  '<span class="nic">' + (isPassive ? item.icon : weaponImgTag(item, 28)) + '</span>' +
                   esc(item.name) + (lv > 1 ? ' <b>Lv.' + lv + '</b>' : '') +
                   (eq ? ' <span style="color:#ffd94d">●</span>' : '') + '</button>';
               }).join('') +
