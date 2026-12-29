@@ -47,7 +47,7 @@
     { id: 'gravity_lance',  icon: '🔱', name: 'グラビティランス',   price: 1200, interval: 0.7, dmg: 22, range: 200, kind: 'spear', grip: [0.16, 0.92],
       desc: '中距離まで届く槍の突き。', skill: 'ドライブスラスト', skillDesc: '前方を突いて敵を大きく吹き飛ばす', recast: 11 },
     { id: 'shadow_dagger',  icon: '🗡️', name: 'シャドウダガー',     price: 900,  interval: 0.22, dmg: 6, range: 72,  kind: 'dagger', grip: [0.28, 0.86],
-      desc: '超短距離だが高速で斬りつける。', skill: 'ミラージュステップ', skillDesc: '姿が半透明になり、短時間だけ敵の接触ダメージを受けない（トゲは効く）', recast: 14 }
+      desc: '超短距離だが高速で斬りつける。', skill: 'ミラージュステップ', skillDesc: '姿が半透明になり、短時間だけ敵の接触ダメージを受けない（トゲは効く）。スキルLvで効果時間が延びる', recast: 14 }
   ];
   var PASSIVES = [
     { id: 'star_badge',   icon: '⭐', name: 'ほしくずバッジ',     price: 0,    desc: '攻撃力+10%。', atkMul: 1.10 },
@@ -1885,7 +1885,7 @@
       burst(run.partyX + 200, run.feetY - 48, '#cfe8ff', 22, { shape: 'spark', speed: 520, up: 30 });
       run.shake = Math.max(run.shake, 5);
     } else if (w.id === 'shadow_dagger') {
-      c.ghostT = 3;
+      c.ghostT = 3 + ((c.stats.skillMul || 1) - 1) * 4; // スキルLvで効果時間延長（Lv.5で4秒、Lv.10で5.25秒）
       burst(charWorldX(c), c.feetY - 50, '#c9a7eb', 20, { shape: 'star', speed: 260, up: 60 });
       ringFx(charWorldX(c), c.feetY - 48, '#c9a7eb', 76, 0.4, 6);
     } else if (w.id === 'bubble_blaster') {
