@@ -604,7 +604,8 @@
     return {
       name: data.name, portrait: data.portrait || '', level: data.level, isMe: !!isMe,
       stats: st, hp: st.maxHp, maxHp: st.maxHp, down: false,
-      atkCd: 0.3 + Math.random() * 0.3, skillCd: 0, swingT: 0, hurtT: 0
+      atkCd: 0.3 + Math.random() * 0.3, skillCd: 0, swingT: 0, hurtT: 0,
+      feetY: 0, vy: 0, jumps: 2, grounded: true, jumpQueue: []
     };
   }
 
@@ -625,6 +626,7 @@
     };
     run.groundY = run.H * 0.76;
     run.feetY = run.groundY;
+    run.chars.forEach(function (c) { c.feetY = run.groundY; });
     // 最初は平らな地面
     run.segments.push({ x: -300, w: 1400, y: run.groundY });
     run.genX = 1100;
@@ -841,7 +843,7 @@
     c.swingT = 0.22; c.swingDur = 0.22;
     var crit = Math.random() < (c.stats.crit || 0);
     var dmg = c.stats.atk * dmgMul * (0.9 + Math.random() * 0.2) * (crit ? 1.8 : 1);
-    var sx = run.partyX + (isFront ? 34 : -30), sy = run.feetY - 52;
+    var sx = run.partyX + (isFront ? 34 : -30), sy = c.feetY - 52;
     if (w.kind === 'melee' || w.kind === 'smash') {
       var radius = w.kind === 'smash' ? 150 : 115;
       run.enemies.slice().forEach(function (e) {
@@ -929,22 +931,33 @@
     SFX.swap();
     updateSkillButtons();
   }
-  function jump() {
-    if (!run || run.over) return;
-    if (run.jumps <= 0) return;
+  function charWorldX(c) {
+    return run.partyX + (c === frontChar() ? 36 : -34);
+  }
+  function doJump(c, second) {
     var jumpMul = Math.max(run.chars[0].stats.jumpMul, run.chars[1].stats.jumpMul);
-    var second = run.jumps === 1;
-    run.vy = -880 * jumpMul * (second ? 0.88 : 1);
-    run.jumps--;
-    run.grounded = false;
-    SFX.jump();
+    c.vy = -880 * jumpMul * (second ? 0.88 : 1);
+    c.jumps = Math.max(0, c.jumps - 1);
+    c.grounded = false;
+    var x = charWorldX(c);
     if (second) {
-      ringFx(run.partyX, run.feetY + 4, '#9be7ff', 52, 0.34, 5);
-      burst(run.partyX, run.feetY, '#9be7ff', 10, { shape: 'star', speed: 200, up: 20, grav: 200 });
+      ringFx(x, c.feetY + 4, '#9be7ff', 52, 0.34, 5);
+      burst(x, c.feetY, '#9be7ff', 10, { shape: 'star', speed: 200, up: 20, grav: 200 });
     } else {
-      burst(run.partyX, run.feetY, 'rgba(255,255,255,0.85)', 7,
+      burst(x, c.feetY, 'rgba(255,255,255,0.85)', 7,
         { shape: 'dust', speed: 150, up: 10, grav: -60, size: 6, glow: false, life: 0.5 });
     }
+  }
+  function jump() {
+    if (!run || run.over) return;
+    var f = frontChar();
+    if (f.jumps <= 0 || f.down) return;
+    var second = f.jumps === 1;
+    doJump(f, second);
+    SFX.jump();
+    // 後衛は同時ではなく、前衛が跳んだ同じ地点に来たら跳ぶ
+    var b = backChar();
+    if (!b.down) b.jumpQueue.push({ x: charWorldX(f), second: second });
   }
 
   function hurtFront(rawDmg) {
@@ -972,23 +985,36 @@
     run.partyX += speed * dt;
     genTerrain();
 
-    // 物理
-    run.vy += 2100 * dt;
-    var prevFeet = run.feetY;
-    run.feetY += run.vy * dt;
-    var g = groundAt(run.partyX, prevFeet);
-    if (g !== null && run.vy >= 0 && run.feetY >= g) {
-      if (!run.grounded && run.vy > 520) {
-        burst(run.partyX, g, 'rgba(255,255,255,0.75)', 10,
-          { shape: 'dust', speed: 210, up: 6, grav: -80, size: 7, glow: false, life: 0.55 });
-        ringFx(run.partyX, g + 2, 'rgba(255,255,255,0.7)', 56, 0.3, 4);
+    // 物理（キャラごと。後衛は前衛のジャンプ地点で跳ぶ）
+    var fell = false;
+    run.chars.forEach(function (c) {
+      // 追従ジャンプ: 予約した地点に来たら跳ぶ
+      while (c.jumpQueue.length && charWorldX(c) >= c.jumpQueue[0].x) {
+        var q = c.jumpQueue.shift();
+        if (!c.down && c.jumps > 0) doJump(c, q.second);
       }
-      run.feetY = g; run.vy = 0; run.jumps = 2; run.grounded = true;
-    } else {
-      run.grounded = false;
-      if (run.jumps === 2) run.jumps = 1; // 落下中は2段目だけ
-    }
-    if (run.feetY > run.H + 90) { endRun('落っこちた…'); return; }
+      c.vy += 2100 * dt;
+      var prevFeet = c.feetY;
+      c.feetY += c.vy * dt;
+      var g = groundAt(charWorldX(c), prevFeet);
+      if (g !== null && c.vy >= 0 && c.feetY >= g) {
+        if (!c.grounded && c.vy > 520) {
+          burst(charWorldX(c), g, 'rgba(255,255,255,0.75)', 10,
+            { shape: 'dust', speed: 210, up: 6, grav: -80, size: 7, glow: false, life: 0.55 });
+          ringFx(charWorldX(c), g + 2, 'rgba(255,255,255,0.7)', 56, 0.3, 4);
+        }
+        c.feetY = g; c.vy = 0; c.jumps = 2; c.grounded = true;
+      } else {
+        c.grounded = false;
+        if (c.jumps === 2) c.jumps = 1; // 落下中は2段目だけ
+      }
+      if (c.feetY > run.H + 90) fell = true;
+    });
+    run.feetY = frontChar().feetY;
+    run.vy = frontChar().vy;
+    run.grounded = frontChar().grounded;
+    run.jumps = frontChar().jumps;
+    if (fell) { endRun('落っこちた…'); return; }
 
     // スポーン
     run.spawnT -= dt;
@@ -1286,13 +1312,13 @@
       var targetOff = isFront ? 36 : -34;
       var animOff = run.swapAnim > 0 ? Math.sin(run.swapAnim * Math.PI) * (isFront ? -70 : 70) * 0.5 : 0;
       var cx = partyScreenX + targetOff + animOff;
-      var bob = run.grounded ? Math.abs(Math.sin(run.t * 11 + idx * 2)) * 7 : 0;
+      var bob = c.grounded ? Math.abs(Math.sin(run.t * 11 + idx * 2)) * 7 : 0;
       var size = isFront ? 92 : 82;
-      var feet = run.feetY - bob + (isFront ? 0 : -4);
+      var feet = c.feetY - bob;
       ctx.save();
       ctx.translate(cx, feet);
       if (c.down) { ctx.rotate(-1.35); ctx.globalAlpha = 0.75; }
-      else if (!run.grounded) ctx.rotate(Math.max(-0.22, Math.min(0.3, run.vy * 0.00028)));
+      else if (!c.grounded) ctx.rotate(Math.max(-0.22, Math.min(0.3, c.vy * 0.00028)));
       else ctx.rotate(Math.sin(run.t * 11 + idx * 2) * 0.06);
       if (run.invulnT > 0 && isFront && Math.floor(run.t * 16) % 2 === 0) ctx.globalAlpha = 0.45;
       // スーツ色のマフラー
@@ -1348,10 +1374,14 @@
         if (wimg && wimg.complete && wimg.naturalWidth) {
           var wsize = size * (wpn.kind === 'smash' ? 0.78 : wpn.kind === 'melee' || wpn.kind === 'homing' ? 0.72 : 0.6);
           var ww = wsize, wh = wsize * wimg.naturalHeight / wimg.naturalWidth;
+          var grip = wpn.kind === 'melee' ? [0.3, 0.8]
+            : wpn.kind === 'smash' ? [0.22, 0.86]
+            : wpn.kind === 'homing' ? [0.2, 0.88]
+            : [0.34, 0.86];
           ctx.save();
           ctx.translate(handX, handY);
           ctx.rotate(isGun ? armAng - 0.28 : armAng - 0.35);
-          ctx.drawImage(wimg, -ww * 0.32, -wh * 0.62, ww, wh);
+          ctx.drawImage(wimg, -ww * grip[0], -wh * grip[1], ww, wh);
           ctx.restore();
         } else {
           ctx.font = (isFront ? 30 : 26) + 'px sans-serif';
