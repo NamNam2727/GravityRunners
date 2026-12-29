@@ -953,10 +953,21 @@
   var gachaKind = 'weapon';
   function gachaBannerHtml(kind, active) {
     var isW = kind === 'weapon';
-    var img = (window.__GR_IMG__ || {})[isW ? 'gacha_weapon_banner' : 'gacha_passive_banner'] || '';
+    var pool = isW ? WEAPONS : PASSIVES;
+    // 実際に当たるアイテムそのものを並べる（画像と中身を一致させる）
+    var icons = pool.map(function (item, i) {
+      var ang = -90 + i * (360 / pool.length);
+      var rad = isW ? 104 : 112;
+      var x = Math.cos(ang * Math.PI / 180) * rad;
+      var y = Math.sin(ang * Math.PI / 180) * rad;
+      var inner = isW ? weaponImgTag(item, 86)
+        : '<span style="display:flex;align-items:center;justify-content:center;width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.95),rgba(170,200,255,.75));border:2px solid rgba(255,255,255,.9);box-shadow:0 4px 14px rgba(40,60,180,.45);font-size:32px">' + item.icon + '</span>';
+      return '<span style="position:absolute;left:calc(50% + ' + Math.round(x) + 'px);top:calc(44% + ' + Math.round(y) + 'px);transform:translate(-50%,-50%);filter:drop-shadow(0 4px 10px rgba(20,30,90,.5))">' + inner + '</span>';
+    }).join('');
     return '<div class="gr-gacha-banner' + (active ? ' active' : '') + '" data-gbanner="' + kind + '">' +
       '<div class="gr-gacha-frame" style="overflow:hidden">' +
-        '<img src="' + img + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">' +
+        '<span style="position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font-size:78px;text-shadow:0 0 30px rgba(255,240,180,1)">⭐</span>' +
+        icons +
         '<div style="position:absolute;left:0;right:0;bottom:0;padding:26px 0 8px;background:linear-gradient(180deg,rgba(10,14,50,0),rgba(10,14,50,.78));text-align:center">' +
           '<div style="font-weight:900;font-size:24px;color:#fff;text-shadow:0 2px 10px rgba(60,40,160,.9)">' + (isW ? '武器ガチャ' : 'パッシブガチャ') + '</div>' +
           '<div style="font-size:12px;opacity:.92">タップで当選アイテム一覧</div>' +
