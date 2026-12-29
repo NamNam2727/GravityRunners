@@ -58,7 +58,7 @@
   function findById(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return list[0]; }
 
   // ---------- 状態 ----------
-  var me = { uid: null, name: 'ゲストグラちゃん', portrait: '', frame: '', inGravity: false };
+  var me = { uid: null, name: 'ゲストグラちゃん', portrait: '', frame: '', inGravity: false, linked: false, linkToken: '' };
   var save = null;
   var players = [];        // クラウド上の他ユーザー一覧
   var playersLoaded = false;
@@ -72,7 +72,7 @@
       weaponLv: {}, passiveLv: {}, skillLv: {},
       owned: { weapon: ['star_blade'], passive: ['star_badge'] },
       equip: { weapon: 'star_blade', passives: ['star_badge'] },
-      follow: [], followers: [], partnerUid: null, mergePending: false
+      follow: [], followers: [], partnerUid: null, mergePending: false, platform: '', linkToken: ''
     };
   }
   function sanitizeSave(d) {
@@ -120,6 +120,8 @@
     if (Array.isArray(d.followers)) s.followers = d.followers.filter(function (x) { return typeof x === 'string'; }).slice(0, 500);
     s.partnerUid = typeof d.partnerUid === 'string' ? d.partnerUid : null;
     s.mergePending = d.mergePending === true;
+    s.platform = typeof d.platform === 'string' ? d.platform : '';
+    s.linkToken = typeof d.linkToken === 'string' ? d.linkToken : '';
     return s;
   }
 
@@ -145,8 +147,14 @@
       .then(function (d) { return d ? sanitizeSave(d) : null; })
       .catch(function () { return null; });
   }
+  function stampIdentity() {
+    save.platform = me.inGravity ? 'gravity'
+      : me.linked ? (/Android/i.test(navigator.userAgent) ? 'android-web' : 'web') : save.platform;
+    if (me.linkToken) save.linkToken = me.linkToken;
+  }
   function localSave() {
     save.updatedAt = Date.now();
+    stampIdentity();
     save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
     var text = JSON.stringify(save);
     try { localStorage.setItem(LOCAL_KEY + (me.uid ? ':' + me.uid : ''), text); } catch (e) { /* 控えが書けなくてもよい */ }
@@ -159,7 +167,7 @@
   var cloudSaveBlocked = false; // 起動時にクラウドが読めず白紙で始めた時は上書き防止で保存しない
   function cloudSave() {
     // GRAVITY外ではクラウド保存しない。呼ぶのはゲームリザルト時とガチャ時のみ（回数節約）。
-    if (!me.inGravity || !me.uid) return Promise.resolve(false);
+    if ((!me.inGravity && !me.linked) || !me.uid) return Promise.resolve(false);
     if (cloudSaveBlocked) {
       // 保存のタイミングでもう一度読み直し、読めたら前のデータへ今回分を加算して保存する
       return cloudLoad().then(function (cloud) {
@@ -179,6 +187,7 @@
       });
     }
     save.uid = me.uid; save.name = me.name; save.portrait = me.portrait; save.frame = me.frame || save.frame || '';
+    stampIdentity();
     return fetch(API + '/save', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId: CLOUD_PREFIX + me.uid, data: save })
@@ -187,7 +196,7 @@
       .catch(function () { return false; });
   }
   function cloudLoad() {
-    if (!me.inGravity || !me.uid) return Promise.resolve(null);
+    if ((!me.inGravity && !me.linked) || !me.uid) return Promise.resolve(null);
     return fetch(API + '/load?userId=' + encodeURIComponent(CLOUD_PREFIX + me.uid))
       .then(function (r) { return r.json(); })
       .then(function (j) {
@@ -204,7 +213,7 @@
   function claimUseReward() {
     // 起動時にフレンド使用用セーブを確認し、値があれば受け取りポップアップを出す準備だけする。
     // 実際に受け取るのはボタンが押された時（その時に使用用セーブをクリアして保存）。
-    if (!me.inGravity || !me.uid) return Promise.resolve(0);
+    if ((!me.inGravity && !me.linked) || !me.uid) return Promise.resolve(0);
     var useKey = 'grunners-use:' + me.uid;
     return fetch(API + '/load?userId=' + encodeURIComponent(useKey))
       .then(function (r) { return r.json(); })
@@ -307,7 +316,7 @@
       if (on) { box.follows[me.uid] = 1; delete box.unfollows[me.uid]; }
       else { box.unfollows[me.uid] = 1; delete box.follows[me.uid]; }
     }
-    if (!me.inGravity || !me.uid) return;
+    if ((!me.inGravity && !me.linked) || !me.uid) return;
     fetch(API + '/use', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId: CLOUD_PREFIX + uid, fromUid: me.uid, type: on ? 'follow' : 'unfollow' })
@@ -453,6 +462,9 @@
     '.gr-gacha-card.show{transform:translate(-50%,-50%) scale(1);opacity:1}',
     '.gr-gacha-btns{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));display:flex;gap:12px;justify-content:center;padding:0 22px;opacity:0;pointer-events:none;transition:opacity .4s}',
     '.gr-gacha-btns.show{opacity:1;pointer-events:auto}',
+    '#gr-link-btn{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:60;border:2px solid rgba(255,255,255,.45);background:rgba(20,24,60,.82);color:#fff;font-weight:900;font-size:14px;border-radius:999px;padding:9px 18px;cursor:pointer;display:none;max-width:86vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '#gr-link{position:fixed;inset:0;z-index:90;background:rgba(8,10,34,.78);display:none;align-items:center;justify-content:center;padding:18px}',
+    '#gr-link.on{display:flex}',
     '#gr-sound{position:fixed;top:calc(var(--gr-top,98px) + 8px);right:12px;z-index:60;width:48px;height:48px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(20,24,60,.72);color:#fff;font-size:20px;cursor:pointer}',
     '.gr-bottomnav{display:flex;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:rgba(16,22,52,.92);border-top:2px solid rgba(255,255,255,.2)}',
     '.gr-navbtn{flex:1;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:14px;padding:8px 2px;font-weight:900;font-size:12px;cursor:pointer;font-family:inherit}',
@@ -563,6 +575,8 @@
         '</div>' +
         '<div class="gr-screen" id="gr-result"></div>' +
         '<button id="gr-sound" aria-label="音のON/OFF">🔊</button>' +
+        '<button id="gr-link-btn">🔗 アカウント連携</button>' +
+        '<div id="gr-link"><div class="gr-gacha-card show" style="position:relative;top:auto;left:auto;transform:none;width:min(92vw,380px);max-height:88vh;overflow-y:auto" id="gr-link-card"></div></div>' +
         '<div id="gr-claim"><div class="gr-gacha-card show" style="top:46%">' +
           '<div style="font-size:44px">🤝</div>' +
           '<div id="gr-claim-msg" style="font-weight:900;font-size:19px;line-height:1.6;margin:10px 0 16px"></div>' +
@@ -2517,11 +2531,11 @@
               '</div></div>'
           : '') +
         '<div id="gr-save-note" style="text-align:center;font-size:12px;opacity:.8;margin-bottom:12px">' +
-          (me.inGravity ? 'クラウドに保存中…' : '') + '</div>' +
+          ((me.inGravity || me.linked) ? 'クラウドに保存中…' : '') + '</div>' +
         '<button class="gr-btn" id="gr-again" style="align-self:flex-start;width:66%">🏃 もう一度走る</button>' +
         '<button class="gr-btn sub" id="gr-result-home" style="align-self:flex-start;width:66%;margin-top:10px">ホームへ</button>' +
       '</div>';
-    if (me.inGravity && cloudPromise) {
+    if ((me.inGravity || me.linked) && cloudPromise) {
       cloudPromise.then(function (ok) {
         var note = document.getElementById('gr-save-note');
         if (note) note.textContent = ok ? '☁️ クラウドに保存したよ' : 'クラウド保存に失敗したよ（ローカルには保存済み）';
@@ -2571,6 +2585,135 @@
     document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   }
 
+
+  // ---------- アカウント連携（GRAVITY外） ----------
+  // 投稿画面へ誘導→ハッシュタグ投稿を検索して本人確認する。ID手入力は不可。
+  var LINK_KEY = 'gravityRunnersLink';
+  var LINK_TAG = 'GRAVITY×RUNNERSアカウント連携';
+  function loadLink() {
+    try {
+      var d = JSON.parse(localStorage.getItem(LINK_KEY) || 'null');
+      if (d && d.uid && d.token) return d;
+    } catch (e) {}
+    return null;
+  }
+  function updateLinkBtn() {
+    var b = document.getElementById('gr-link-btn');
+    if (!b) return;
+    if (me.inGravity) { b.style.display = 'none'; return; }
+    b.style.display = 'block';
+    b.textContent = me.linked ? '🔗 ' + me.name + '（連携中）' : '🔗 アカウント連携';
+  }
+  function linkCard(html) {
+    document.getElementById('gr-link-card').innerHTML = html;
+    document.getElementById('gr-link').classList.add('on');
+  }
+  function closeLink() { document.getElementById('gr-link').classList.remove('on'); }
+  function openLinkFlow() {
+    var code = String(Math.floor(10000000 + Math.random() * 90000000));
+    var issuedAt = Math.floor(Date.now() / 1000);
+    var text = code + ' #' + LINK_TAG;
+    var inner = 'makefeed?0=' + encodeURIComponent(JSON.stringify({ s: 'web', b: 'makefeed', text: text }));
+    var href = 'slme://internal?type=5&ani=1&url=' + encodeURIComponent(inner);
+    linkCard(
+      '<div style="font-weight:900;font-size:19px;margin-bottom:10px">🔗 アカウント連携</div>' +
+      '<div style="text-align:left;font-size:14px;line-height:1.75">' +
+      'GRAVITYアプリのアカウントで遊べるようにするよ。<br><br>' +
+      '① マイページの設定からプライバシー設定を開いて、検索許可設定を「許可する」に変更してください（同期が終わったらOFFにしてOKです）<br>' +
+      '② 下のボタンでアプリの投稿画面へ行って、そのまま投稿ボタンを押してね<br>' +
+      '③ 戻ってきて「投稿したよ」を押すと照合するよ</div>' +
+      '<div style="font-size:13px;opacity:.85;margin:12px 0">連携コード：<b>' + code + '</b></div>' +
+      '<a class="gr-btn" style="display:block;text-decoration:none;text-align:center" href="' + href + '">アプリの投稿画面へ</a>' +
+      '<button class="gr-btn" id="gr-link-check" style="margin-top:10px">投稿したよ（照合する）</button>' +
+      '<div id="gr-link-msg" style="font-size:13px;margin-top:10px;line-height:1.6"></div>' +
+      '<button class="gr-btn sub" id="gr-link-close" style="margin-top:10px">閉じる</button>');
+    document.getElementById('gr-link-close').onclick = closeLink;
+    document.getElementById('gr-link-check').onclick = function () {
+      verifyLinkPost(code, issuedAt, 0);
+    };
+  }
+  function verifyLinkPost(code, issuedAt, attempt) {
+    var msg = document.getElementById('gr-link-msg');
+    var btn = document.getElementById('gr-link-check');
+    if (!msg) return;
+    btn.disabled = true;
+    msg.textContent = '投稿を探してるよ…（' + (attempt + 1) + '回目）';
+    var path = '/gravity/h5/feed/searchFeedByHashtag';
+    var url = API + '/gravity?path=' + encodeURIComponent(path) +
+      '&s=1&v=13.9&w=402&h=' + encodeURIComponent(LINK_TAG) +
+      '&new_last_id=&hot_last_id=&nocache=1';
+    fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+      var list = (j && j.data && j.data.new_feed_list) || [];
+      var used = [];
+      try { used = JSON.parse(localStorage.getItem('gravityRunnersUsedCodes') || '[]'); } catch (e) {}
+      var hits = list.filter(function (it) {
+        var cf = it.content_feed || {};
+        return cf.desc && cf.desc.indexOf(code) >= 0 && (+cf.time || 0) >= issuedAt - 120 &&
+          used.indexOf(code) < 0;
+      }).sort(function (a, b) { return (+b.content_feed.time || 0) - (+a.content_feed.time || 0); });
+      if (hits.length) {
+        used.push(code);
+        try { localStorage.setItem('gravityRunnersUsedCodes', JSON.stringify(used.slice(-50))); } catch (e) {}
+        var u = hits[0].user || {};
+        confirmLinkAccount({ uid: String(u.user_id), name: u.name || 'グラちゃん', portrait: u.portrait || '' });
+        return;
+      }
+      if (attempt < 5) {
+        msg.textContent = 'まだ見つからないよ。投稿できてるか、検索許可がONか確認してね。自動で探し直すよ…';
+        setTimeout(function () { verifyLinkPost(code, issuedAt, attempt + 1); }, 6000);
+      } else {
+        btn.disabled = false;
+        msg.textContent = '見つからなかったよ。検索許可設定が「許可する」になっているか確認して、もう一度「投稿したよ」を押してね。';
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      msg.textContent = '通信に失敗したよ。もう一度試してね。';
+    });
+  }
+  function confirmLinkAccount(acct) {
+    linkCard(
+      '<div style="font-weight:900;font-size:19px;margin-bottom:14px">このアカウントで間違いないですか？</div>' +
+      (acct.portrait ? '<img src="' + esc(acct.portrait) + '" alt="" style="width:84px;height:84px;border-radius:50%;object-fit:cover;background:#dfe8ff">' : '') +
+      '<div style="font-weight:900;font-size:18px;margin:10px 0 16px">' + esc(acct.name) + '</div>' +
+      '<button class="gr-btn" id="gr-link-yes">はい、このアカウントです</button>' +
+      '<button class="gr-btn sub" id="gr-link-no" style="margin-top:10px">いいえ</button>');
+    document.getElementById('gr-link-no').onclick = openLinkFlow;
+    document.getElementById('gr-link-yes').onclick = function () { finishLink(acct); };
+  }
+  function finishLink(acct) {
+    // 既にクラウドセーブがあり、今のデータにも進行があれば、どちらを使うか選んでもらう
+    fetch(API + '/load?userId=' + encodeURIComponent(CLOUD_PREFIX + acct.uid))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var hasCloud = !!(j && j.ok && j.data);
+        var hasProgress = save && (save.level > 1 || save.coins > 0 || save.gems > 0 || save.best > 0 ||
+          save.owned.weapon.length > 1 || save.owned.passive.length > 1);
+        if (hasCloud && hasProgress && me.uid !== acct.uid) {
+          linkCard(
+            '<div style="font-weight:900;font-size:18px;margin-bottom:12px">データが2つあるよ</div>' +
+            '<div style="text-align:left;font-size:14px;line-height:1.75;margin-bottom:14px">' +
+            'このアカウントには前回のデータがあって、今このブラウザにも進行中のデータがあるよ。どちらを使う？</div>' +
+            '<button class="gr-btn" id="gr-link-prev">前回のデータを使う</button>' +
+            '<button class="gr-btn sub" id="gr-link-over" style="margin-top:10px">今回のデータで上書きする</button>');
+          document.getElementById('gr-link-prev').onclick = function () { applyLink(acct, 'prev'); };
+          document.getElementById('gr-link-over').onclick = function () { applyLink(acct, 'overwrite'); };
+        } else {
+          applyLink(acct, hasCloud ? 'prev' : 'overwrite');
+        }
+      }).catch(function () { applyLink(acct, 'prev'); });
+  }
+  function applyLink(acct, choice) {
+    var token = '';
+    var chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    for (var i = 0; i < 24; i++) token += chars[Math.floor(Math.random() * chars.length)];
+    try {
+      localStorage.setItem(LINK_KEY, JSON.stringify(
+        { uid: acct.uid, name: acct.name, portrait: acct.portrait, token: token, choice: choice }));
+    } catch (e) {}
+    linkCard('<div style="font-weight:900;font-size:18px;line-height:1.7">連携できたよ！<br>読み込み直すね…</div>');
+    setTimeout(function () { location.reload(); }, 900);
+  }
+
   // ---------- 起動 ----------
   window.startGame = function () {
     buildDom();
@@ -2579,7 +2722,17 @@
       '<div class="gr-title">GRAVITY<span class="x">×</span>RUNNERS</div>' +
       '<div class="gr-sub" style="margin-top:14px">読み込み中…</div></div>';
     show('home');
+    document.getElementById('gr-link-btn').onclick = openLinkFlow;
     fetchMyInfo().then(function () {
+      if (!me.inGravity) {
+        var link = loadLink();
+        if (link) {
+          me.uid = String(link.uid); me.name = link.name || me.name;
+          me.portrait = link.portrait || ''; me.linked = true; me.linkToken = link.token;
+          me.linkChoice = link.choice || '';
+        }
+      }
+      updateLinkBtn();
       return Promise.all([cacheLoad(), cloudLoad()]).then(function (pair) {
         var local = pair[0] || localLoad();
         var cloud = pair[1] === 'error' ? null : pair[1];
@@ -2592,10 +2745,31 @@
           save = cloud;
           localSave();
           setTimeout(function () { toast('前回のポイントと星粒を加算したよ'); }, 600);
+        } else if (cloud && local && me.linkChoice === 'prev') {
+          save = cloud;
+        } else if (cloud && local && me.linkChoice === 'overwrite') {
+          save = local;
         } else if (cloud && local) {
           // タイムスタンプ比較で新しい方を採用
           save = cloud.updatedAt >= local.updatedAt ? cloud : local;
         } else save = cloud || local || defaultSave();
+        if (me.linked && cloud && cloud.linkToken && me.linkToken &&
+            cloud.linkToken !== me.linkToken && !me.linkChoice) {
+          // 別のブラウザで連携し直された形跡。なりすまし防止に保存を止める
+          cloudSaveBlocked = true;
+          setTimeout(function () { toast('連携が別の場所で更新されてるよ。もう一度アカウント連携してね'); }, 600);
+        }
+        if (me.linkChoice) {
+          // 連携直後：選択を消費して、トークンを刻んでクラウドへ反映
+          try {
+            var lk = loadLink();
+            if (lk) { delete lk.choice; localStorage.setItem(LINK_KEY, JSON.stringify(lk)); }
+          } catch (e) {}
+          me.linkChoice = '';
+          save.uid = me.uid; save.name = me.name; save.portrait = me.portrait;
+          localSave();
+          cloudSave();
+        }
         // ローカルもなくクラウドが読めなかった白紙開始では、クラウドを上書きしない
         if (!local && pair[1] === 'error') {
           cloudSaveBlocked = true;

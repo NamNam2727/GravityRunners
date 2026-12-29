@@ -91,7 +91,8 @@ export default {
         // 上流は頻度制限が厳しいので、成功応答だけ1時間キャッシュして使い回す
         const cache = caches.default;
         const cacheKey = new Request(upstream.toString());
-        const hit = await cache.match(cacheKey);
+        // nocache=1 の時はキャッシュを読まずに上流へ聞く（連携照合など鮮度が要る時）
+        const hit = url.searchParams.get("nocache") === "1" ? null : await cache.match(cacheKey);
         if (hit) return new Response(await hit.text(), { headers: { ...cors, "Content-Type": "application/json" } });
         const res = await fetch(upstream.toString(), {
           headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15", "Referer": "https://www.gravity.place/", "Accept-Language": "ja" },
