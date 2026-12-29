@@ -2826,21 +2826,40 @@
     var code = String(Math.floor(10000000 + Math.random() * 90000000));
     var issuedAt = Math.floor(Date.now() / 1000);
     var text = code + ' #' + LINK_TAG;
+    var isAndroid = /Android/i.test(navigator.userAgent);
     var inner = 'makefeed?0=' + encodeURIComponent(JSON.stringify({ s: 'web', b: 'makefeed', text: text }));
-    var href = 'slme://internal?type=5&ani=1&url=' + encodeURIComponent(inner);
+    var href = isAndroid
+      ? 'intent://gravity.creativeappnow.com/main?tabParent=0&tabSub=0#Intent;scheme=slme;package=anonymous.sns.community.gravity;end'
+      : 'slme://internal?type=5&ani=1&url=' + encodeURIComponent(inner);
     linkCard(
       '<div style="font-weight:900;font-size:19px;margin-bottom:10px">🔗 アカウント連携</div>' +
       '<div style="text-align:left;font-size:14px;line-height:1.75">' +
       'GRAVITYアプリのアカウントで遊べるようにするよ。<br><br>' +
       '① マイページの設定からプライバシー設定を開いて、検索許可設定を「許可する」に変更してください（同期が終わったらOFFにしてOKです）<br>' +
-      '② 下のボタンでアプリの投稿画面へ行って、そのまま投稿ボタンを押してね<br>' +
+      (isAndroid
+        ? '② 下のボタンでコードをコピーしてアプリを開くよ。右下の＋を押して、貼り付けて投稿してね<br>'
+        : '② 下のボタンでアプリの投稿画面へ行って、そのまま投稿ボタンを押してね<br>') +
       '③ 戻ってきて「投稿したよ」を押すと照合するよ</div>' +
       '<div style="font-size:13px;opacity:.85;margin:12px 0">連携コード：<b>' + code + '</b></div>' +
-      '<a class="gr-btn" style="display:block;text-decoration:none;text-align:center" href="' + href + '">アプリの投稿画面へ</a>' +
+      '<a class="gr-btn" id="gr-link-go" style="display:block;text-decoration:none;text-align:center" href="' + href + '">' +
+      (isAndroid ? 'コードをコピーしてアプリを開く' : 'アプリの投稿画面へ') + '</a>' +
       '<button class="gr-btn" id="gr-link-check" style="margin-top:10px">投稿したよ（照合する）</button>' +
       '<div id="gr-link-msg" style="font-size:13px;margin-top:10px;line-height:1.6"></div>' +
       '<button class="gr-btn sub" id="gr-link-close" style="margin-top:10px">閉じる</button>');
     document.getElementById('gr-link-close').onclick = closeLink;
+    if (isAndroid) {
+      document.getElementById('gr-link-go').addEventListener('click', function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(function () {});
+        } else {
+          var ta = document.createElement('textarea');
+          ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand('copy'); } catch (e) {}
+          document.body.removeChild(ta);
+        }
+      });
+    }
     document.getElementById('gr-link-check').onclick = function () {
       verifyLinkPost(code, issuedAt, 0);
     };
