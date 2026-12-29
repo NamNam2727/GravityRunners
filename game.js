@@ -41,7 +41,13 @@
     { id: 'comet_rod',      icon: '☄️', name: 'コメットロッド',     price: 1500, interval: 0.85, dmg: 16, range: 520, kind: 'homing',
       desc: '波打つ彗星を水平に放つ。', skill: 'メテオシャワー', skillDesc: '流星を降らせて全体攻撃', recast: 14 },
     { id: 'bubble_blaster', icon: '🫧', name: 'バブルブラスター',   price: 2400, interval: 0.62, dmg: 5,  range: 420, kind: 'spread',
-      desc: '3方向に泡を飛ばして押し返す。', skill: 'ジャイアントバブル', skillDesc: '巨大な泡で敵を包んで押し流す', recast: 11 }
+      desc: '3方向に泡を飛ばして押し返す。', skill: 'ジャイアントバブル', skillDesc: '巨大な泡で敵を包んで押し流す', recast: 11 },
+    { id: 'first_aid_kit',  icon: '🩹', name: '救急箱',             price: 600,  interval: 1.0, dmg: 8,  range: 105, kind: 'melee', grip: [0.5, 0.12],
+      desc: '近接で殴る。威力も速度も控えめだが、回復スキルが頼れる。', skill: 'ヒーリングライト', skillDesc: 'パーティー全体の体力を回復する', recast: 16 },
+    { id: 'gravity_lance',  icon: '🔱', name: 'グラビティランス',   price: 1200, interval: 0.7, dmg: 22, range: 200, kind: 'spear', grip: [0.16, 0.92],
+      desc: '中距離まで届く槍の突き。', skill: 'ドライブスラスト', skillDesc: '前方を突いて敵を大きく吹き飛ばす', recast: 11 },
+    { id: 'shadow_dagger',  icon: '🗡️', name: 'シャドウダガー',     price: 900,  interval: 0.22, dmg: 6, range: 72,  kind: 'dagger', grip: [0.28, 0.86],
+      desc: '超短距離だが高速で斬りつける。', skill: 'ミラージュステップ', skillDesc: '姿が半透明になり、短時間だけ敵の接触ダメージを受けない（トゲは効く）', recast: 14 }
   ];
   var PASSIVES = [
     { id: 'star_badge',   icon: '⭐', name: 'ほしくずバッジ',     price: 0,    desc: '攻撃力+10%。', atkMul: 1.10 },
@@ -764,8 +770,8 @@
     if (wimg && wimg.complete && wimg.naturalWidth) {
       var wsize = size * (w.kind === 'smash' ? 0.78 : w.kind === 'melee' || w.kind === 'homing' ? 0.72 : 0.6);
       var ww = wsize, wh = wsize * wimg.naturalHeight / wimg.naturalWidth;
-      var grip = w.kind === 'melee' ? [0.3, 0.8] : w.kind === 'smash' ? [0.22, 0.86]
-        : w.kind === 'homing' ? [0.2, 0.88] : [0.34, 0.86];
+      var grip = w.grip || (w.kind === 'melee' ? [0.3, 0.8] : w.kind === 'smash' ? [0.22, 0.86]
+        : w.kind === 'homing' ? [0.2, 0.88] : [0.34, 0.86]);
       ctx.save();
       ctx.translate(handX, handY);
       ctx.rotate(isGun ? armAng - 0.28 : armAng - 0.35);
@@ -852,8 +858,10 @@
       });
     } else if (w.kind === 'homing') {
       preview.shots.push({ kind: 'comet', x: sx, y: sy - 10, baseY: sy - 10, vx: 400, vy: 0, life: 1.2, t: 0 });
-    } else if (w.kind === 'melee') {
-      preview.shots.push({ kind: 'slash', x: cx + 58, y: feet - 86, vx: 0, vy: 0, life: 0.26, t: 0 });
+    } else if (w.kind === 'melee' || w.kind === 'dagger') {
+      preview.shots.push({ kind: 'slash', x: cx + (w.kind === 'dagger' ? 44 : 58), y: feet - 86, vx: 0, vy: 0, life: 0.26, t: 0 });
+    } else if (w.kind === 'spear') {
+      preview.shots.push({ kind: 'slash', x: cx + 120, y: feet - 86, vx: 0, vy: 0, life: 0.26, t: 0 });
     } else if (w.kind === 'smash') {
       preview.shots.push({ kind: 'ring', x: cx + 86, y: feet - 8, vx: 0, vy: 0, life: 0.4, t: 0 });
     }
@@ -1536,7 +1544,7 @@
     return {
       name: data.name, portrait: data.portrait || '', level: data.level, isMe: !!isMe,
       stats: st, hp: st.maxHp, maxHp: st.maxHp, down: false,
-      atkCd: 0.3 + Math.random() * 0.3, skillCd: 0, swingT: 0, hurtT: 0,
+      atkCd: 0.3 + Math.random() * 0.3, skillCd: 0, swingT: 0, hurtT: 0, ghostT: 0,
       feetY: 0, vy: 0, jumps: 2, grounded: true, jumpQueue: []
     };
   }
@@ -1782,15 +1790,18 @@
     var crit = Math.random() < (c.stats.crit || 0);
     var dmg = c.stats.atk * dmgMul * (0.9 + Math.random() * 0.2) * (crit ? 1.8 : 1);
     var sx = run.partyX + (isFront ? 34 : -30), sy = c.feetY - 52;
-    if (w.kind === 'melee' || w.kind === 'smash') {
-      var radius = w.kind === 'smash' ? 150 : 115;
+    if (w.kind === 'melee' || w.kind === 'smash' || w.kind === 'spear' || w.kind === 'dagger') {
+      var radius = w.kind === 'smash' ? 150 : w.kind === 'dagger' ? 72 : 115;
+      var centerX = run.partyX + (w.kind === 'spear' ? 130 : 60);
+      if (w.kind === 'spear') radius = 105;
       run.enemies.slice().forEach(function (e) {
-        if (!e.dead && Math.abs(e.x - (run.partyX + 60)) < radius && Math.abs((e.y - e.size / 2) - (run.feetY - 40)) < 240) {
-          damageEnemy(e, dmg, w.kind === 'smash' ? 42 : 20, crit);
+        if (!e.dead && Math.abs(e.x - centerX) < radius && Math.abs((e.y - e.size / 2) - (run.feetY - 40)) < 240) {
+          damageEnemy(e, dmg, w.kind === 'smash' ? 42 : w.kind === 'spear' ? 34 : 20, crit);
         }
       });
-      slashFx(run.partyX + (isFront ? 52 : -14), run.feetY - 48,
-        w.kind === 'smash' ? '#ffb340' : '#cfe8ff', w.kind === 'smash' ? 118 : 88, Math.random() < 0.5);
+      slashFx(run.partyX + (w.kind === 'spear' ? 150 : isFront ? 52 : -14), run.feetY - 48,
+        w.kind === 'smash' ? '#ffb340' : w.kind === 'dagger' ? '#c9a7eb' : '#cfe8ff',
+        w.kind === 'smash' ? 118 : w.kind === 'dagger' ? 56 : 88, Math.random() < 0.5);
       burst(run.partyX + 80, run.feetY - 30, w.kind === 'smash' ? '#ffb340' : '#cfe8ff',
         w.kind === 'smash' ? 16 : 7, { shape: 'spark', speed: 380, up: 40 });
       if (w.kind === 'smash') {
@@ -1851,6 +1862,32 @@
         run.projectiles.push({ x: run.partyX + 80 + j * (run.W / 10), y: run.feetY - 460 - Math.random() * 120,
           vx: -60, vy: 520, kind: 'meteor', dmg: dmg * 1.5, life: 1.6, delay: j * 0.09, aoe: 90 });
       }
+    } else if (w.id === 'first_aid_kit') {
+      var healRate = Math.min(0.6, 0.22 * (c.stats.skillMul || 1));
+      run.chars.forEach(function (cc, ci) {
+        if (cc.down) return;
+        var heal = Math.round(cc.maxHp * healRate);
+        cc.hp = Math.min(cc.maxHp, cc.hp + heal);
+        addText(run.partyX + (ci === run.front ? 36 : -34), cc.feetY - 118, '+' + heal, '#8dffb0');
+        burst(run.partyX + (ci === run.front ? 36 : -34), cc.feetY - 52, '#8dffb0', 16,
+          { shape: 'star', speed: 160, up: 180, grav: -120 });
+      });
+      ringFx(run.partyX, run.feetY - 48, '#8dffb0', 130, 0.45, 7);
+      SFX.gem();
+    } else if (w.id === 'gravity_lance') {
+      run.enemies.slice().forEach(function (e) {
+        if (!e.dead && e.x > run.partyX - 20 && e.x < run.partyX + 330 &&
+            Math.abs((e.y - e.size / 2) - (run.feetY - 40)) < 260) {
+          damageEnemy(e, dmg * 2.2, 280);
+        }
+      });
+      slashFx(run.partyX + 190, run.feetY - 48, '#cfe8ff', 150, false);
+      burst(run.partyX + 200, run.feetY - 48, '#cfe8ff', 22, { shape: 'spark', speed: 520, up: 30 });
+      run.shake = Math.max(run.shake, 5);
+    } else if (w.id === 'shadow_dagger') {
+      c.ghostT = 3;
+      burst(charWorldX(c), c.feetY - 50, '#c9a7eb', 20, { shape: 'star', speed: 260, up: 60 });
+      ringFx(charWorldX(c), c.feetY - 48, '#c9a7eb', 76, 0.4, 6);
     } else if (w.id === 'bubble_blaster') {
       run.projectiles.push({ x: run.partyX + 40, y: run.feetY - 70, vx: 300 + (run.speed || 175), vy: -30,
         kind: 'bigbubble', dmg: dmg * 2.2, life: 2.4, knock: 150, aoe: 120, slow: 3 });
@@ -1900,9 +1937,10 @@
     if (!b.down) b.jumpQueue.push({ x: charWorldX(f), second: second });
   }
 
-  function hurtFront(rawDmg) {
+  function hurtFront(rawDmg, isSpike) {
     var c = frontChar();
     if (c.down || run.invulnT > 0 || run.over) return;
+    if (!isSpike && c.ghostT > 0) return; // ミラージュステップ中は接触ダメージ無効（トゲは効く）
     var dmg = Math.max(1, rawDmg);
     c.hp -= dmg; c.hurtT = 0.3; run.invulnT = 0.9; run.shake = Math.max(run.shake, 5);
     run.hurtFlash = 0.4;
@@ -2003,6 +2041,7 @@
       c.skillCd = Math.max(0, c.skillCd - dt);
       c.swingT = Math.max(0, c.swingT - dt);
       c.hurtT = Math.max(0, c.hurtT - dt);
+      c.ghostT = Math.max(0, (c.ghostT || 0) - dt);
       if (c.down) return;
       var isFront = (i === run.front);
       if (!isFront) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.012 * c.stats.regenMul * dt);
@@ -2032,7 +2071,7 @@
 
     // トゲ
     run.spikes.forEach(function (s) {
-      if (Math.abs(s.x - (run.partyX + 20)) < 30 && run.feetY > s.y - 34) hurtFront(12 + distM / 80);
+      if (Math.abs(s.x - (run.partyX + 20)) < 30 && run.feetY > s.y - 34) hurtFront(12 + distM / 80, true);
     });
 
     // 弾
@@ -2276,7 +2315,8 @@
       if (c.down) { ctx.rotate(-1.35); ctx.globalAlpha = 0.75; }
       else if (!c.grounded) ctx.rotate(Math.max(-0.22, Math.min(0.3, c.vy * 0.00028)));
       else ctx.rotate(Math.sin(run.t * 11 + idx * 2) * 0.06);
-      if (run.invulnT > 0 && isFront && Math.floor(run.t * 16) % 2 === 0) ctx.globalAlpha = 0.45;
+      if (c.ghostT > 0) ctx.globalAlpha = 0.4;
+      else if (run.invulnT > 0 && isFront && Math.floor(run.t * 16) % 2 === 0) ctx.globalAlpha = 0.45;
       // スーツ色のマフラー
       ctx.fillStyle = '#f5c98b';
       ctx.beginPath(); ctx.ellipse(0, -size * 0.52, size * 0.3, size * 0.13, 0, 0, 6.29); ctx.fill();
@@ -2330,10 +2370,10 @@
         if (wimg && wimg.complete && wimg.naturalWidth) {
           var wsize = size * (wpn.kind === 'smash' ? 0.78 : wpn.kind === 'melee' || wpn.kind === 'homing' ? 0.72 : 0.6);
           var ww = wsize, wh = wsize * wimg.naturalHeight / wimg.naturalWidth;
-          var grip = wpn.kind === 'melee' ? [0.3, 0.8]
+          var grip = wpn.grip || (wpn.kind === 'melee' ? [0.3, 0.8]
             : wpn.kind === 'smash' ? [0.22, 0.86]
             : wpn.kind === 'homing' ? [0.2, 0.88]
-            : [0.34, 0.86];
+            : [0.34, 0.86]);
           ctx.save();
           ctx.translate(handX, handY);
           ctx.rotate(isGun ? armAng - 0.28 : armAng - 0.35);
