@@ -14,6 +14,12 @@
 
   var BASE = window.__GR_BASE__ || '';
   var IMG = window.__GR_IMG__ || { grachan: BASE + 'assets/grachan.png', graime: BASE + 'assets/graime.png' };
+  function currencyTag(kind, px) {
+    var src = IMG[kind === 'hoshi' ? 'currency_hoshitsubu' : 'currency_point'];
+    if (!src) return kind === 'hoshi' ? '⭐' : '🪙';
+    return '<img src="' + src + '" alt="" style="width:' + px + 'px;height:' + px +
+      'px;object-fit:contain;vertical-align:-' + Math.round(px * 0.28) + 'px">';
+  }
   function weaponImgTag(w, px) {
     var src = IMG['weapon_' + w.id];
     if (!src) return w.icon;
@@ -45,8 +51,8 @@
     { id: 'crit_star',    icon: '💥', name: 'クリティカルスター', price: 800,  desc: '15%の確率でダメージ1.8倍。', crit: 0.15 },
     { id: 'regen_ring',   icon: '💚', name: 'リジェネリング',     price: 900,  desc: '後衛での回復が2倍になる。', regenMul: 2.0 },
     { id: 'quick_recast', icon: '⏱️', name: 'クイックリキャスト', price: 1000, desc: 'スキルのリキャストが25%短くなる。', recastMul: 0.75 },
-    { id: 'coin_magnet',  icon: '🧲', name: 'コインマグネット',   price: 1400, desc: 'コインを吸い寄せ、獲得量+50%。', coinMul: 1.5, magnet: true },
-    { id: 'lucky_star',   icon: '🍀', name: 'ラッキースター',     price: 1600, desc: 'ハートが出やすくなり、コイン+25%。', coinMul: 1.25, heartMul: 3 }
+    { id: 'coin_magnet',  icon: '🧲', name: 'ポイントマグネット',   price: 1400, desc: 'ポイントを吸い寄せ、獲得量+50%。', coinMul: 1.5, magnet: true },
+    { id: 'lucky_star',   icon: '🍀', name: 'ラッキースター',     price: 1600, desc: 'ハートが出やすくなり、ポイント+25%。', coinMul: 1.25, heartMul: 3 }
   ];
   var MAX_PASSIVES = 3;
   function findById(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return list[0]; }
@@ -335,7 +341,7 @@
         '<div class="gr-screen" id="gr-run">' +
           '<canvas id="gr-canvas"></canvas>' +
           '<div class="gr-hud"><div id="gr-hps"></div><div style="text-align:right">' +
-            '<div class="gr-dist" id="gr-dist">0m</div><div id="gr-coins" style="font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.7)">🪙 0</div>' +
+            '<div class="gr-dist" id="gr-dist">0m</div><div id="gr-coins" style="font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.7)"></div>' +
           '</div></div>' +
           '<div class="gr-ctl" style="left:14px"><button class="gr-round" id="gr-swap"><span class="ic">⇅</span>入れ替え</button></div>' +
           '<div class="gr-ctl" style="right:14px">' +
@@ -381,7 +387,7 @@
       '<div class="gr-pad">' +
         '<div class="gr-title">GRAVITY<span class="x">×</span>RUNNERS</div>' +
         '<div class="gr-sub">2人で走って、グライムをなぎ倒そう！</div>' +
-        '<div class="gr-statbar"><span>⭐ Lv.' + save.level + '</span><span>🪙 ' + save.coins + '</span><span>💎 ' + save.gems + '</span><span>🏆 ' + save.best + 'm</span></div>' +
+        '<div class="gr-statbar"><span>⭐ Lv.' + save.level + '</span><span>' + currencyTag('point', 20) + ' ' + save.coins + '</span><span>' + currencyTag('hoshi', 20) + ' ' + save.gems + '</span><span>🏆 ' + save.best + 'm</span></div>' +
         '<div style="text-align:center;margin:2px 0 8px"><img src="' + (IMG.grachan_home || IMG.grachan) + '" style="height:92px" alt="">' +
         '<img src="' + IMG.graime + '" style="height:64px;margin-left:6px" alt=""></div>' +
         '<div class="gr-card" style="margin-bottom:10px">' +
@@ -421,7 +427,7 @@
     var st = charStats(save.level, save.equip);
     var html = '<div class="gr-pad">' +
       '<div style="font-size:22px;font-weight:900;text-align:center">🎒 装備</div>' +
-      '<div class="gr-statbar"><span>❤️ ' + st.maxHp + '</span><span>⚔️ ' + Math.round(st.atk) + '</span><span>🛡️ ' + st.def + '</span><span>🪙 ' + save.coins + '</span></div>' +
+      '<div class="gr-statbar"><span>❤️ ' + st.maxHp + '</span><span>⚔️ ' + Math.round(st.atk) + '</span><span>🛡️ ' + st.def + '</span><span>' + currencyTag('point', 20) + ' ' + save.coins + '</span></div>' +
       '<div class="gr-tabs">' + EQUIP_TABS.map(function (t) {
         return '<button class="gr-tab' + (t.key === tab.key ? ' on' : '') + '" data-tab="' + t.key + '">' + t.label + '</button>';
       }).join('') + '</div>' +
@@ -449,7 +455,7 @@
           : owned && tab.key === 'passive' && save.equip.passives.length >= MAX_PASSIVES
             ? '<button class="gr-mini" disabled>枠いっぱい</button>'
           : owned ? '<button class="gr-mini" data-equip="' + item.id + '">装備する</button>'
-          : '<button class="gr-mini" data-buy="' + item.id + '"' + (save.coins < item.price ? ' disabled' : '') + '>🪙' + item.price + '</button>') +
+          : '<button class="gr-mini" data-buy="' + item.id + '"' + (save.coins < item.price ? ' disabled' : '') + '>' + currencyTag('point', 18) + item.price + '</button>') +
         '</div>';
     });
     html += '</div><button class="gr-btn sub" id="gr-equip-back">← ホームへ</button></div>';
@@ -567,6 +573,9 @@
   imgGrachan.src = IMG.grachan;
   imgGraime.src = IMG.graime;
   if (IMG.arm) imgArm.src = IMG.arm;
+  var imgCurrency = { point: new Image(), hoshi: new Image() };
+  if (IMG.currency_point) imgCurrency.point.src = IMG.currency_point;
+  if (IMG.currency_hoshitsubu) imgCurrency.hoshi.src = IMG.currency_hoshitsubu;
   var imgWeapons = {};
   WEAPONS.forEach(function (w) {
     var im = new Image();
@@ -808,11 +817,11 @@
       var coinMul = Math.max(run.chars[0].stats.coinMul, run.chars[1].stats.coinMul);
       var coins = e.boss ? 120 : e.type === 'gold' ? 60 : e.type === 'big' ? 14 : 6;
       run.coinsGot += Math.round(coins * coinMul);
-      addText(e.x, e.y - e.size - 30, '🪙+' + Math.round(coins * coinMul), '#ffd94d');
+      addText(e.x, e.y - e.size - 30, '+' + Math.round(coins * coinMul) + 'P', '#e8ecf4');
       if (e.boss) {
         run.gemsGot += 3; run.boss = null;
-        addText(e.x, e.y - e.size - 58, '💎+3', '#9be7ff');
-        toast('巨大グライムを倒した！ 💎+3');
+        addText(e.x, e.y - e.size - 58, '星粒+3', '#ffd94d');
+        toast('巨大グライムを倒した！ 星粒+3');
         SFX.gem();
       } else if (Math.random() < 0.05 * Math.max(run.chars[0].stats.heartMul || 1, run.chars[1].stats.heartMul || 1)) {
         run.pickups.push({ x: e.x, y: e.y - 40, kind: 'heart', taken: false });
@@ -1158,10 +1167,10 @@
         if (pk.kind === 'coin') {
           var mul = Math.max(run.chars[0].stats.coinMul, run.chars[1].stats.coinMul);
           run.coinsGot += Math.round(5 * mul); SFX.coin();
-          addText(pk.x, pk.y - 18, '🪙', '#ffd94d');
+          addText(pk.x, pk.y - 18, '+P', '#e8ecf4');
         } else if (pk.kind === 'gem') {
           run.gemsGot += 1; SFX.gem();
-          addText(pk.x, pk.y - 18, '💎+1', '#9be7ff');
+          addText(pk.x, pk.y - 18, '星粒+1', '#ffd94d');
         } else if (pk.kind === 'heart') {
           run.chars.forEach(function (c) { if (!c.down) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.3); });
           addText(pk.x, pk.y - 18, '❤️回復！', '#ff9ecb');
@@ -1190,7 +1199,8 @@
   function updateHud() {
     var dist = Math.floor(run.partyX / 50);
     document.getElementById('gr-dist').textContent = dist + 'm';
-    document.getElementById('gr-coins').textContent = '🪙 ' + run.coinsGot + (run.gemsGot ? '　💎 ' + run.gemsGot : '');
+    document.getElementById('gr-coins').innerHTML = currencyTag('point', 20) + ' ' + run.coinsGot +
+      (run.gemsGot ? '　' + currencyTag('hoshi', 20) + ' ' + run.gemsGot : '');
     run.chars.forEach(function (c, i) {
       var nameEl = document.getElementById('gr-hpname-' + i);
       var fillEl = document.getElementById('gr-hpfill-' + i);
@@ -1271,7 +1281,12 @@
       if (x < -40 || x > W + 40) return;
       ctx.font = pk.kind === 'coin' ? '22px sans-serif' : '26px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(pk.kind === 'coin' ? '🪙' : pk.kind === 'gem' ? '💎' : '❤️', x, y + 8);
+      var cimg = pk.kind === 'coin' ? imgCurrency.point : pk.kind === 'gem' ? imgCurrency.hoshi : null;
+      if (cimg && cimg.complete && cimg.naturalWidth) {
+        ctx.drawImage(cimg, x - 15, y - 15, 30, 30);
+      } else {
+        ctx.fillText(pk.kind === 'coin' ? '🪙' : pk.kind === 'gem' ? '⭐' : '❤️', x, y + 8);
+      }
     });
 
     // 敵（グライム）
@@ -1541,8 +1556,8 @@
         (dist >= save.best && dist > 0 ? '<div style="text-align:center;font-weight:900;color:#ffd94d">🏆 ベスト記録！</div>' : '') +
         '<div class="gr-card" style="margin:16px 0">' +
           '<div class="gr-kv"><span>倒したグライム</span><span>' + run.kills + '体</span></div>' +
-          '<div class="gr-kv"><span>🪙 コイン</span><span>+' + run.coinsGot + '</span></div>' +
-          '<div class="gr-kv"><span>💎 ジェム</span><span>+' + run.gemsGot + '</span></div>' +
+          '<div class="gr-kv"><span>' + currencyTag('point', 22) + ' ポイント</span><span>+' + run.coinsGot + '</span></div>' +
+          '<div class="gr-kv"><span>' + currencyTag('hoshi', 22) + ' 星粒</span><span>+' + run.gemsGot + '</span></div>' +
           '<div class="gr-kv"><span>経験値</span><span>+' + expGain + (lvUps ? '　⭐レベルアップ！ Lv.' + save.level : '') + '</span></div>' +
           '<div class="gr-kv" style="border-bottom:none"><span>ベスト</span><span>' + save.best + 'm</span></div>' +
         '</div>' +
