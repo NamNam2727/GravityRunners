@@ -338,7 +338,6 @@
             '<div class="gr-dist" id="gr-dist">0m</div><div id="gr-coins" style="font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.7)">🪙 0</div>' +
           '</div></div>' +
           '<div class="gr-ctl" style="left:14px"><button class="gr-round" id="gr-swap"><span class="ic">⇅</span>入れ替え</button></div>' +
-          '<button id="gr-retire" style="position:absolute;left:14px;bottom:106px;border:2px solid rgba(255,255,255,.5);background:rgba(20,27,61,.45);color:#fff;border-radius:999px;padding:7px 16px;font-weight:800;font-size:13px;font-family:inherit;cursor:pointer">ゴールする</button>' +
           '<div class="gr-ctl" style="right:14px">' +
             '<button class="gr-round" id="gr-skill-back"></button>' +
             '<button class="gr-round" id="gr-skill-front" style="width:86px;height:86px"></button>' +
@@ -1536,7 +1535,6 @@
       b.addEventListener('pointerdown', function (e) { e.preventDefault(); e.stopPropagation(); fn(); });
     }
     bindBtn('gr-swap', swapChars);
-    bindBtn('gr-retire', function () { if (run && !run.over) endRun('ゴール！'); });
     bindBtn('gr-skill-front', function () { if (run) useSkill(frontChar()); });
     bindBtn('gr-skill-back', function () { if (run) useSkill(backChar()); });
     // ズーム防止
