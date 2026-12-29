@@ -336,6 +336,13 @@
     '.gr-equipbottom{flex:1;display:flex;gap:12px;min-height:0;margin-top:8px}',
     '.gr-equipbottom .gr-chardesc{flex:0 0 42%;overflow-y:auto}',
     '.gr-nameitem .nic{display:inline-block;width:30px;text-align:center;vertical-align:middle;margin-right:4px}',
+    '#gr-gacha-fx{position:fixed;inset:0;z-index:70;display:none;background:radial-gradient(ellipse at 50% 65%,#2c3a7d 0%,#141b3d 55%,#0a0e26 100%)}',
+    '#gr-gacha-fx.on{display:block}',
+    '#gr-gacha-fx canvas{position:absolute;inset:0;width:100%;height:100%}',
+    '.gr-gacha-card{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%) scale(.6);opacity:0;width:min(72vw,300px);text-align:center;padding:26px 18px 20px;border-radius:22px;background:linear-gradient(180deg,rgba(90,110,220,.35),rgba(30,38,96,.55));border:2px solid rgba(180,205,255,.75);box-shadow:0 0 42px rgba(140,175,255,.65),inset 0 0 30px rgba(140,175,255,.25);transition:all .45s cubic-bezier(.2,1.6,.4,1)}',
+    '.gr-gacha-card.show{transform:translate(-50%,-50%) scale(1);opacity:1}',
+    '.gr-gacha-btns{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom));display:flex;gap:12px;justify-content:center;padding:0 22px;opacity:0;pointer-events:none;transition:opacity .4s}',
+    '.gr-gacha-btns.show{opacity:1;pointer-events:auto}',
     '#gr-sound{position:fixed;top:calc(var(--gr-top,98px) + 8px);right:12px;z-index:60;width:48px;height:48px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(20,24,60,.72);color:#fff;font-size:20px;cursor:pointer}',
     '.gr-bottomnav{display:flex;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:rgba(16,22,52,.92);border-top:2px solid rgba(255,255,255,.2)}',
     '.gr-navbtn{flex:1;border:2px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;border-radius:14px;padding:8px 2px;font-weight:900;font-size:12px;cursor:pointer;font-family:inherit}',
@@ -438,6 +445,12 @@
         '</div>' +
         '<div class="gr-screen" id="gr-result"></div>' +
         '<button id="gr-sound" aria-label="音のON/OFF">🔊</button>' +
+        '<div id="gr-gacha-fx"><canvas id="gr-gacha-canvas"></canvas>' +
+          '<div class="gr-gacha-card" id="gr-gacha-card"></div>' +
+          '<div class="gr-gacha-btns" id="gr-gacha-btns">' +
+            '<button class="gr-btn sub" id="gr-gacha-close" style="flex:0 0 110px">閉じる</button>' +
+            '<button class="gr-btn" id="gr-gacha-again" style="flex:1">もう1回まわす<br><small>星粒 ×1</small></button>' +
+          '</div></div>' +
       '</div>';
     ['home', 'equip', 'enhance', 'gacha', 'prep', 'friends', 'run', 'result'].forEach(function (n) {
       screens[n] = document.getElementById('gr-' + n);
@@ -922,8 +935,132 @@
       msg = '<div style="font-weight:900">' + esc(item.name) + '</div>' +
         '<div style="font-size:13px;opacity:.9">ダブったので強化された！<br>Lv.' + lvMap[item.id] + ' になったよ。</div>';
     }
-    localSave(); cloudSave(); SFX.gem();
-    renderGacha(msg);
+    localSave(); cloudSave();
+    playGachaFx(kind, item, isNew, weaponLvOf(lvMap, item.id));
+  }
+  // ガチャ演出：暗い星空に光るカード→砕けて飛び散る→光の放射→結果カード
+  var gachaFx = null;
+  function playGachaFx(kind, item, isNew, lv) {
+    var fx = document.getElementById('gr-gacha-fx');
+    var canvas = document.getElementById('gr-gacha-canvas');
+    var card = document.getElementById('gr-gacha-card');
+    var btns = document.getElementById('gr-gacha-btns');
+    canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+    card.className = 'gr-gacha-card';
+    btns.className = 'gr-gacha-btns';
+    card.innerHTML =
+      (isNew ? '<div style="font-weight:900;color:#ffd94d;font-size:20px;text-shadow:0 0 12px rgba(255,217,77,.8)">NEW!</div>'
+             : '<div style="font-weight:900;color:#bfe9ff">ダブり！強化された</div>') +
+      '<div style="margin:12px 0 6px">' + (kind === 'weapon' ? weaponImgTag(item, 96) : '<span style="font-size:72px">' + item.icon + '</span>') + '</div>' +
+      '<div style="font-weight:900;font-size:21px">' + esc(item.name) + (lv > 1 ? ' Lv.' + lv : '') + '</div>' +
+      '<div style="font-size:13px;opacity:.92;line-height:1.6;margin-top:6px">' + esc(item.desc) + '</div>';
+    document.getElementById('gr-gacha-again').disabled = save.gems < 1;
+    fx.classList.add('on');
+    stopPreview();
+    var stars = [];
+    for (var i = 0; i < 130; i++) stars.push({ x: Math.random(), y: Math.random(), r: Math.random() * 1.8 + 0.4, p: Math.random() * 6.28 });
+    var frags = [];
+    for (var j = 0; j < 26; j++) {
+      var a = Math.random() * 6.28, sp = 130 + Math.random() * 340;
+      frags.push({ x: 0, y: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 9, s: 12 + Math.random() * 30, hue: 225 + Math.random() * 45 });
+    }
+    gachaFx = { t0: performance.now(), stars: stars, frags: frags, shown: false, burstPlayed: false, kind: kind };
+    SFX.swap();
+    requestAnimationFrame(gachaFxLoop);
+    fx.onclick = function (e) {
+      if (e.target.closest('button')) return;
+      if (gachaFx && !gachaFx.shown) gachaFx.t0 = performance.now() - 2100; // タップで結果へスキップ
+    };
+    document.getElementById('gr-gacha-close').onclick = function () {
+      fx.classList.remove('on'); gachaFx = null; renderGacha();
+    };
+    document.getElementById('gr-gacha-again').onclick = function () {
+      fx.classList.remove('on'); gachaFx = null; doGacha(kind);
+    };
+  }
+  function gachaFxLoop(ts) {
+    if (!gachaFx) return;
+    var canvas = document.getElementById('gr-gacha-canvas');
+    var ctx = canvas.getContext('2d');
+    var W = canvas.width, H = canvas.height;
+    var t = (ts - gachaFx.t0) / 1000;
+    ctx.clearRect(0, 0, W, H);
+    // 星空
+    gachaFx.stars.forEach(function (st) {
+      ctx.globalAlpha = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.4 + st.p));
+      ctx.fillStyle = '#dfe9ff';
+      ctx.beginPath(); ctx.arc(st.x * W, st.y * H, st.r, 0, 6.29); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    var cx = W / 2, cy = H * 0.44;
+    if (t < 0.85) {
+      // 光るカード裏面が浮かび上がる
+      var k = Math.min(1, t / 0.55);
+      var scale = 0.55 + 0.45 * (1 - Math.pow(1 - k, 3));
+      var w = 190 * scale, h = 258 * scale;
+      var bob = Math.sin(t * 3) * 6;
+      ctx.save();
+      ctx.translate(cx, cy + bob);
+      ctx.shadowColor = 'rgba(150,180,255,.95)'; ctx.shadowBlur = 46;
+      var grad = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+      grad.addColorStop(0, '#7d5cff'); grad.addColorStop(0.55, '#4a6bff'); grad.addColorStop(1, '#37c8ff');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-w / 2, -h / 2, w, h, 22); else ctx.rect(-w / 2, -h / 2, w, h);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(230,240,255,.95)'; ctx.lineWidth = 3; ctx.stroke();
+      // 星の紋章
+      ctx.fillStyle = 'rgba(255,255,255,.95)';
+      ctx.beginPath();
+      for (var i = 0; i < 8; i++) {
+        var ang = i * Math.PI / 4 - Math.PI / 2;
+        var r = i % 2 ? 16 * scale : 46 * scale;
+        var vx = Math.cos(ang) * r, vy = Math.sin(ang) * r;
+        if (i === 0) ctx.moveTo(vx, vy); else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    } else if (t < 1.75) {
+      // カードが砕けて破片が飛び散る
+      if (!gachaFx.burstPlayed) { gachaFx.burstPlayed = true; SFX.skill(); }
+      var ft = t - 0.85;
+      gachaFx.frags.forEach(function (f) {
+        var x = cx + f.vx * ft, y = cy + f.vy * ft + 190 * ft * ft;
+        ctx.save();
+        ctx.translate(x, y); ctx.rotate(f.rot + f.vr * ft);
+        ctx.globalAlpha = Math.max(0, 1 - ft / 0.95);
+        ctx.fillStyle = 'hsl(' + f.hue + ',85%,72%)';
+        ctx.beginPath();
+        ctx.moveTo(-f.s / 2, f.s / 3); ctx.lineTo(0, -f.s / 2); ctx.lineTo(f.s / 2, f.s / 4); ctx.lineTo(f.s / 6, f.s / 2);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      });
+      ctx.globalAlpha = 1;
+    } else if (t < 2.15) {
+      // 光の放射
+      var bt = (t - 1.75) / 0.4;
+      ctx.save();
+      ctx.translate(cx, cy);
+      for (var r2 = 0; r2 < 18; r2++) {
+        var ang2 = r2 / 18 * 6.283 + bt * 0.35;
+        var len = Math.max(W, H) * (0.25 + bt * 0.75);
+        var g2 = ctx.createLinearGradient(0, 0, Math.cos(ang2) * len, Math.sin(ang2) * len);
+        g2.addColorStop(0, 'rgba(255,255,255,' + (0.95 - bt * 0.5) + ')');
+        g2.addColorStop(1, 'rgba(120,190,255,0)');
+        ctx.strokeStyle = g2; ctx.lineWidth = 7 - bt * 4;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(ang2) * len, Math.sin(ang2) * len); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.9 - bt * 0.6) + ')';
+      ctx.beginPath(); ctx.arc(0, 0, 30 + bt * 90, 0, 6.29); ctx.fill();
+      ctx.restore();
+    } else if (!gachaFx.shown) {
+      gachaFx.shown = true;
+      SFX.gem();
+      document.getElementById('gr-gacha-card').classList.add('show');
+      document.getElementById('gr-gacha-btns').classList.add('show');
+    }
+    if (t < 2.6 || !gachaFx.shown) requestAnimationFrame(gachaFxLoop);
   }
 
   // ---------- 走る準備（相棒選択） ----------
