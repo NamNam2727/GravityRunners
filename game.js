@@ -2854,7 +2854,7 @@
   function linkBtnVisible() {
     if (me.linked) return true;
     if (!me.inGravity) return true;
-    return /share\/ugcGame/.test(document.referrer || ''); // シェアページ経由は連携ボタンを出す
+    try { return window.top !== window.self; } catch (e) { return true; } // シェアページ埋め込みでは連携ボタンを出す
   }
   function updateLinkBtn() { /* 連携ボタンはホーム画面左下に表示 */ }
   function linkCard(html) {
