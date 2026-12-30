@@ -610,7 +610,6 @@
         '</div>' +
         '<div class="gr-screen" id="gr-result"></div>' +
         '<button id="gr-sound" aria-label="音のON/OFF">🔊</button>' +
-        '<button id="gr-link-btn">🔗 アカウント連携</button>' +
         '<div id="gr-link"><div class="gr-gacha-card show" style="position:relative;top:auto;left:auto;transform:none;width:min(92vw,380px);max-height:88vh;overflow-y:auto" id="gr-link-card"></div></div>' +
         '<div id="gr-claim"><div class="gr-gacha-card show" style="top:46%">' +
           '<div style="font-size:44px">🤝</div>' +
@@ -1045,10 +1044,16 @@
             passiveHtml +
           '</div>' +
         '</div>' +
-        '<button class="gr-btn" id="gr-home-run" style="align-self:flex-end;width:58%;border-radius:999px;padding:16px 10px;font-size:19px;margin-top:10px">🏃 走る</button>' +
+        '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:10px">' +
+          (linkBtnVisible() ? '<button id="gr-home-link" style="border:2px solid rgba(255,255,255,.45);background:rgba(20,24,60,.82);color:#fff;font-weight:900;font-size:13px;border-radius:999px;padding:10px 14px;cursor:pointer;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
+            (me.linked ? '🔗 ' + esc(me.name) + '（連携中）' : '🔗 アカウント連携') + '</button>' : '<span></span>') +
+          '<button class="gr-btn" id="gr-home-run" style="width:58%;border-radius:999px;padding:16px 10px;font-size:19px">🏃 走る</button>' +
+        '</div>' +
       '</div>' + navHtml('home');
     bindNav(screens.home);
     document.getElementById('gr-home-run').onclick = function () { SFX.swap(); renderPrep(); };
+    var hl = document.getElementById('gr-home-link');
+    if (hl) hl.onclick = function () { if (me.linked) openUnlinkConfirm(); else openLinkFlow(); };
     show('home');
     startPreview(save.equip.weapon, false, 'home');
   }
@@ -2846,13 +2851,12 @@
     } catch (e) {}
     return null;
   }
-  function updateLinkBtn() {
-    var b = document.getElementById('gr-link-btn');
-    if (!b) return;
-    if (me.inGravity) { b.style.display = 'none'; return; }
-    b.style.display = 'block';
-    b.textContent = me.linked ? '🔗 ' + me.name + '（連携中）' : '🔗 アカウント連携';
+  function linkBtnVisible() {
+    if (me.linked) return true;
+    if (!me.inGravity) return true;
+    return /share\/ugcGame/.test(document.referrer || ''); // シェアページ経由は連携ボタンを出す
   }
+  function updateLinkBtn() { /* 連携ボタンはホーム画面左下に表示 */ }
   function linkCard(html) {
     document.getElementById('gr-link-card').innerHTML = html;
     document.getElementById('gr-link').classList.add('on');
@@ -3022,7 +3026,6 @@
       '<div class="gr-title">GRAVITY<span class="x">×</span>RUNNERS</div>' +
       '<div class="gr-sub" style="margin-top:14px">読み込み中…</div></div>';
     show('home');
-    document.getElementById('gr-link-btn').onclick = function () { if (me.linked) openUnlinkConfirm(); else openLinkFlow(); };
     fetchMyInfo().then(function () {
       if (!me.inGravity) {
         var link = loadLink();
