@@ -1524,7 +1524,10 @@
   // ---------- 走る準備（相棒選択） ----------
   function renderPrep() {
     resolvePartner();
-    var rows = players.map(function (p) {
+    var sorted = players.slice().sort(function (a, b) {
+      return (isFollowing(b.uid) ? 1 : 0) - (isFollowing(a.uid) ? 1 : 0);
+    });
+    var rows = sorted.map(function (p) {
       var w = findById(WEAPONS, p.equip.weapon);
       var isPartner = save.partnerUid === p.uid;
       return '<div class="gr-item">' + portraitImg(p) +
