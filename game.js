@@ -1046,7 +1046,8 @@
         '</div>' +
         '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:10px">' +
           (linkBtnVisible() ? '<button id="gr-home-link" style="border:2px solid rgba(255,255,255,.45);background:rgba(20,24,60,.82);color:#fff;font-weight:900;font-size:13px;border-radius:999px;padding:10px 14px;cursor:pointer;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' +
-            (me.linked ? '🔗 ' + esc(me.name) + '（連携中）' : '🔗 アカウント連携') + '</button>' : '<span></span>') +
+            (me.linked ? '🔗 ' + esc(me.name) + '（連携中）' : '🔗 アカウント連携') + '</button>'
+            : '<button id="gr-home-recommend" style="border:2px solid rgba(255,255,255,.45);background:rgba(20,24,60,.82);color:#fff;font-weight:900;font-size:13px;border-radius:999px;padding:10px 14px;cursor:pointer;max-width:46%">📱 Androidの人へ</button>') +
           '<button class="gr-btn" id="gr-home-run" style="width:58%;border-radius:999px;padding:16px 10px;font-size:19px">🏃 走る</button>' +
         '</div>' +
       '</div>' + navHtml('home');
@@ -1054,6 +1055,8 @@
     document.getElementById('gr-home-run').onclick = function () { SFX.swap(); renderPrep(); };
     var hl = document.getElementById('gr-home-link');
     if (hl) hl.onclick = function () { if (me.linked) openUnlinkConfirm(); else openLinkFlow(); };
+    var hr = document.getElementById('gr-home-recommend');
+    if (hr) hr.onclick = openRecommend;
     show('home');
     startPreview(save.equip.weapon, false, 'home');
   }
@@ -2875,6 +2878,33 @@
     document.getElementById('gr-unlink-yes').onclick = function () {
       try { localStorage.removeItem(LINK_KEY); } catch (e) {}
       location.reload();
+    };
+  }
+  function openRecommend() {
+    var addr = 'https://www.gravity.place/share/ugcGame?id=46716';
+    var pop = document.createElement('div');
+    pop.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(8,10,28,.72);display:flex;align-items:center;justify-content:center;padding:22px';
+    pop.innerHTML = '<div style="position:relative;background:#1d2450;border:2px solid rgba(255,255,255,.25);border-radius:20px;padding:22px 18px;max-width:340px;width:100%;color:#fff;text-align:center">' +
+      '<button id="gr-rec-close" style="position:absolute;top:8px;right:10px;background:none;border:none;color:#fff;font-size:20px;font-weight:900;cursor:pointer">✕</button>' +
+      '<div style="font-weight:900;font-size:18px;margin-bottom:10px">📱 Androidの人へオススメ</div>' +
+      '<div style="text-align:left;font-size:14px;line-height:1.8">Androidユーザーでも、ブラウザからアカウントを連携して、GRAVITYのアカウントのまま楽しめるよ。<br><br>下のアドレスをコピーして、Androidの友達に教えてあげてね。ブラウザで開いて「アカウント連携」から連携できるよ。</div>' +
+      '<div style="font-size:12px;opacity:.9;margin:14px 0;word-break:break-all">' + addr + '</div>' +
+      '<button class="gr-btn" id="gr-rec-copy">アドレスをコピーする</button></div>';
+    document.body.appendChild(pop);
+    pop.onclick = function (e) { if (e.target === pop) pop.remove(); };
+    document.getElementById('gr-rec-close').onclick = function () { pop.remove(); };
+    document.getElementById('gr-rec-copy').onclick = function () {
+      var btn = this;
+      var done = function () { btn.textContent = 'コピーしたよ！'; };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(addr).then(done).catch(done);
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = addr; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta); done();
+      }
     };
   }
   function openLinkFlow() {
