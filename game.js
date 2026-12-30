@@ -366,7 +366,7 @@
       try {
         window.AgentSDK.user.getMyUserInfo().then(function (result) {
           if (done) return; done = true; clearTimeout(timer);
-          if (result && result.errno === 0 && result.data && result.data.user_id !== undefined) {
+          if (result && result.errno === 0 && result.data && result.data.user_id) { // ブラウザのシェアページでは user_id:0 のダミーが返るのでGRAVITY内扱いしない
             me.uid = String(result.data.user_id);
             me.name = result.data.name || 'グラちゃん';
             me.portrait = result.data.portrait || result.data.portait || '';
@@ -2853,8 +2853,7 @@
   }
   function linkBtnVisible() {
     if (me.linked) return true;
-    if (!me.inGravity) return true;
-    try { return window.top !== window.self; } catch (e) { return true; } // シェアページ埋め込みでは連携ボタンを出す
+    return !me.inGravity;
   }
   function updateLinkBtn() { /* 連携ボタンはホーム画面左下に表示 */ }
   function linkCard(html) {
