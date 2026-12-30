@@ -2875,7 +2875,7 @@
     var code = String(Math.floor(10000000 + Math.random() * 90000000));
     var issuedAt = Math.floor(Date.now() / 1000);
     var text = code + ' #' + LINK_TAG;
-    var isAndroid = /Android/i.test(navigator.userAgent) || /[?&]android=1/.test(location.search);
+    var isAndroid = /Android/i.test(navigator.userAgent);
     var inner = 'makefeed?0=' + encodeURIComponent(JSON.stringify({ s: 'web', b: 'makefeed', text: text }));
     var href = isAndroid
       ? 'intent://gravity.creativeappnow.com/main?tabParent=0&tabSub=0#Intent;scheme=slme;package=anonymous.sns.community.gravity;end'
