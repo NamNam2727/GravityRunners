@@ -64,7 +64,7 @@
   var PASSIVES2 = [
     { id: 'vampire',       icon: '🧛', name: 'ヴァンパイア',       desc: '与ダメージの5%をHP吸収する（上限50%）。' },
     { id: 'wind_boots',    icon: '👟', name: 'ウィンドブーツ',     desc: '移動速度+10%（上限+100%）。' },
-    { id: 'heavy_blow',    icon: '👊', name: 'ヘビーブロウ',       desc: '攻撃のノックバック距離+40%。' },
+    { id: 'heavy_blow',    icon: '👊', name: 'ヘビーブロウ',       desc: '攻撃のノックバック距離+10%（上限+100%）。' },
     { id: 'iron_skin',     icon: '🧱', name: 'アイアンスキン',     desc: '被ダメージ-10%（上限-50%）。' },
     { id: 'guard_time',    icon: '⏳', name: 'ガードタイム',       desc: '被弾後の無敵時間+0.3秒（上限+1.5秒）。' },
     { id: 'revival',       icon: '✨', name: 'リバイバル',         desc: 'ダウン時に1回だけ体力30%で復活する。' },
@@ -101,7 +101,7 @@
       case 'lucky_star': return 'ハートが出やすくなり（出現率' + Math.min(100, pct(0.05 * (1 + 2 * f))) + '%）、ポイント+' + pct(0.25 * f) + '%。';
       case 'vampire': { var v = Math.min(50, pct(0.05 * f)); return '与ダメージの' + v + '%をHP吸収する。' + (v >= 50 ? '（上限）' : ''); }
       case 'wind_boots': { var w2 = Math.min(100, pct(0.10 * f)); return '移動速度+' + w2 + '%。' + (w2 >= 100 ? '（上限）' : ''); }
-      case 'heavy_blow': return '攻撃のノックバック距離+' + pct(0.40 * f) + '%。';
+      case 'heavy_blow': { var hb = Math.min(100, pct(0.10 * f)); return '攻撃のノックバック距離+' + hb + '%。' + (hb >= 100 ? '（上限）' : ''); }
       case 'iron_skin': { var ir = Math.min(50, pct(0.10 * f)); return '被ダメージ-' + ir + '%。' + (ir >= 50 ? '（上限）' : ''); }
       case 'guard_time': { var gt = Math.min(1.5, 0.3 * f); return '被弾後の無敵時間+' + gt.toFixed(1) + '秒。' + (gt >= 1.5 ? '（上限）' : ''); }
       case 'revival': { var rv = Math.min(80, 30 + 5 * (lv - 1)); return 'ダウン時に1回だけ体力' + rv + '%で復活する。' + (rv >= 80 ? '（上限）' : ''); }
@@ -582,7 +582,7 @@
       var plv = weaponLvOf(passiveLv, id);
       if (p.id === 'vampire') st.lifesteal = Math.min(0.5, 0.05 * f);
       if (p.id === 'wind_boots') st.moveMul = 1 + Math.min(1, 0.10 * f);
-      if (p.id === 'heavy_blow') st.knockMul = 1 + 0.40 * f;
+      if (p.id === 'heavy_blow') st.knockMul = 1 + Math.min(1, 0.10 * f);
       if (p.id === 'iron_skin') st.dmgCut = Math.min(0.5, 0.10 * f);
       if (p.id === 'guard_time') st.guardAdd = Math.min(1.5, 0.3 * f);
       if (p.id === 'revival') st.revivePct = Math.min(0.8, 0.30 + 0.05 * (plv - 1));
@@ -1384,7 +1384,7 @@
     if (item.id === 'speed_star') return lv >= 9; // 攻撃間隔-50%上限
     if (item.id === 'quick_recast') return lv >= 6; // リキャスト-60%上限
     if (item.id === 'crit_star') return lv >= 20; // 確率100%上限
-    if (item.id === 'vampire' || item.id === 'wind_boots') return lv >= 31;
+    if (item.id === 'vampire' || item.id === 'wind_boots' || item.id === 'heavy_blow') return lv >= 31;
     if (item.id === 'iron_skin' || item.id === 'guard_time') return lv >= 15;
     if (item.id === 'revival') return lv >= 11;
     if (item.id === 'spike_guard') return lv >= 9;
