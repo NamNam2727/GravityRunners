@@ -1937,17 +1937,24 @@
 
   function damageEnemy(e, dmg, knock, crit, src) {
     if (e.dead || e.falling) return; // 落下中の敵は報酬・撃破数なしで退場する
+    var dealt = Math.min(dmg, Math.max(0, e.hp)); // 実際に減らした体力まで
     e.hp -= dmg; e.hitT = 0.14;
     e.x += (knock || 14) * (src ? src.stats.knockMul : 1) * (e.boss ? 0.05 : 1);
     if (src && src.stats.lifesteal > 0 && !src.down) {
-      src.hp = Math.min(src.maxHp, src.hp + dmg * src.stats.lifesteal);
+      // 1回の吸収は最大体力の2%まで
+      src.hp = Math.min(src.maxHp, src.hp + Math.min(dealt * src.stats.lifesteal, src.maxHp * 0.02));
     }
     sparkFx(e.x - e.size * 0.3, e.y - e.size / 2, '#ffe27a', e.boss ? 8 : 5, 1);
     addText(e.x, e.y - e.size - 6, crit ? '💥' + Math.round(dmg) : Math.round(dmg), crit ? '#ffb340' : '#ffe27a');
     SFX.hit();
     if (e.hp <= 0) {
       e.dead = true; run.kills++;
-      if (src && src.stats.killCharge > 0) src.skillCd = Math.max(0, src.skillCd - src.stats.killCharge);
+      if (src && src.stats.killCharge > 0 && src.skillCd > 0) {
+        // 1回のリキャストで進められるのは最大で半分まで
+        var kcCap = (src.skillCdMax || 0) / 2;
+        var kcUse = Math.min(src.stats.killCharge, kcCap - (src.killCharged || 0), src.skillCd);
+        if (kcUse > 0) { src.skillCd -= kcUse; src.killCharged = (src.killCharged || 0) + kcUse; }
+      }
       burst(e.x, e.y - e.size / 2, e.type === 'gold' ? '#ffd94d' : '#ffffff', e.boss ? 60 : 18,
         { speed: e.boss ? 460 : 340, size: e.boss ? 6 : 5, shape: 'star' });
       burst(e.x, e.y - e.size / 2, e.tint || '#bcd6ff', e.boss ? 30 : 10, { speed: 240, up: 200 });
@@ -2034,6 +2041,7 @@
     if (!run || run.over || c.down || c.skillCd > 0) return;
     var w = c.stats.weapon;
     c.skillCd = w.recast * (c.stats.recastMul || 1);
+    c.skillCdMax = c.skillCd; c.killCharged = 0;
     c.swingT = 0.4; c.swingDur = 0.4;
     SFX.skill();
     toast(w.icon + ' ' + w.skill + '！');
