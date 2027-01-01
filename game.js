@@ -1579,7 +1579,7 @@
       var w = findById(WEAPONS, p.equip.weapon);
       var isPartner = save.partnerUid === p.uid;
       return '<div class="gr-item">' + portraitImg(p) +
-        '<div class="grow"><div class="nm">' + esc(p.name) + (isFollowing(p.uid) ? ' <small style="color:#ffd94d">フォロー中</small>' : '') + '</div>' +
+        '<div class="grow"><div class="nm" style="white-space:normal;overflow:visible;text-overflow:clip;word-break:break-all;line-height:1.4">' + esc(p.name) + (isFollowing(p.uid) ? ' <small style="color:#ffd94d">フォロー中</small>' : '') + '</div>' +
         '<div class="ds">Lv.' + p.level + '　' + weaponImgTag(w, 18) + ' ' + esc(w.name) + '　🏆' + (p.best || 0) + 'm</div></div>' +
         (isPartner ? '<button class="gr-mini" disabled>相棒中</button>'
                    : '<button class="gr-mini" data-partner="' + esc(p.uid) + '">相棒にする</button>') +
@@ -1660,10 +1660,12 @@
         var pp = findById(ALL_PASSIVES, id);
         return pp ? '<span title="' + esc(pp.name) + '" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.95),rgba(170,200,255,.7));font-size:14px">' + pp.icon + '</span>' : '';
       }).join('');
-      html += '<div class="gr-item">' +
+      html += '<div class="gr-item" style="flex-direction:column;align-items:stretch;gap:6px">' +
+        '<div style="font-weight:800;font-size:15px;line-height:1.4;word-break:break-all">' + esc(p.name) + '</div>' +
+        '<div style="display:flex;gap:10px;align-items:center">' +
         '<div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex:none">' + portraitImg(p) +
           '<div style="font-size:12px;font-weight:900">Lv.' + p.level + '</div></div>' +
-        '<div class="grow"><div class="nm">' + esc(p.name) + '</div>' +
+        '<div class="grow">' +
          '<div style="display:flex;align-items:center;gap:4px;margin:4px 0">' + weaponImgTag(w, 24) + passiveIcons + '</div>' +
         '<div class="ds" style="white-space:nowrap;line-height:1.55">🏆 ' + (p.best || 0) + 'm<br>' +
         'フォロワー ' + followerCount(p) + '人<br>使われた ' + (p.usedCount || 0) + '回</div></div>' +
@@ -1672,7 +1674,7 @@
           '<div style="display:flex;gap:6px">' +
             '<button class="gr-mini ghost" data-follow="' + esc(p.uid) + '">' + (isFollowing(p.uid) ? 'フォロー中' : 'フォロー') + '</button>' +
             '<button class="gr-mini ghost" data-profile="' + esc(p.uid) + '">プロフィール</button>' +
-          '</div></div></div>';
+          '</div></div></div></div>';
     });
     html += '</div></div>' + navHtml('friends');
     screens.friends.innerHTML = html;
